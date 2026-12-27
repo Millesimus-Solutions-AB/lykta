@@ -441,5 +441,12 @@ affiliated with or endorsed by Meshtastic.
 
 ## License
 
-To be decided. Until a license is added, all rights are reserved. The gateway firmware is in its own
-repository and is GPL-3.0, like Meshtastic.
+Copyright © 2026 Millesimus Solutions AB
+
+Lykta is free software under the [GNU Affero General Public License v3.0](LICENSE) only. You may use, change and share
+it. If you change it and let others use it over a network, you must offer them your source code. It comes with no
+warranty.
+
+The gateway firmware is in its [own repository](https://github.com/Millesimus-Solutions-AB/lykta-firmware) and is
+GPL-3.0, like Meshtastic. The map data in `docs/coverage/` is © OpenStreetMap contributors, under the
+[ODbL](https://www.openstreetmap.org/copyright).
