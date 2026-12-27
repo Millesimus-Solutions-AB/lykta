@@ -156,7 +156,7 @@
 				{:else if app.nodes.length}
 					<p class="text-muted-foreground px-4 pt-4 text-sm">
 						{#if app.simple}
-							{@html tb('Trackers are reporting in, but none is shown yet. Ask whoever set up Lykta to add them, or open **Settings → Show more details**.')}
+							{@html tb('Trackers are reporting in, but none is shown yet. Ask whoever set up Lykta to add them, or open **Settings → Detailed**.')}
 						{:else}
 							{@html tb('Radios are reporting in. Open **Nodes** and star your trackers to follow them.')}
 						{/if}

@@ -1,4 +1,5 @@
 /* Global app state (Svelte 5 runes). Owns the tracker (local data) and the active connection. */
+import { tick } from 'svelte';
 import { toast } from 'svelte-sonner';
 import { recordFirmware } from './firmware.svelte.js';
 import { Tracker } from './mesh/tracker.js';
@@ -88,6 +89,15 @@ class AppState {
 	get simple() {
 		return this.view === 'simple';
 	}
+	/** Simple view: whether Settings also shows the less common settings. Not remembered. */
+	moreSettings = $state(false);
+	/** section: the id of the part to scroll to. */
+	openSettings(section?: string) {
+		this.moreSettings = true;
+		this.tab = 'settings';
+		if (section) void tick().then(() => document.getElementById(section)?.scrollIntoView({ block: 'start' }));
+	}
+
 	setView(v: 'simple' | 'detailed') {
 		this.view = v;
 		localStorage.setItem('lykta:view', v);

@@ -66,7 +66,7 @@
 	}
 </script>
 
-<section class="grid gap-2">
+<section id="settings-group" class="grid scroll-mt-4 gap-2">
 	<h4 class="font-semibold">{t('Group with other families')}</h4>
 	{#if !g}
 		<p class="text-sm font-medium">{t("Turn every friend's home into coverage for your child")}</p>

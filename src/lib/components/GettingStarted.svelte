@@ -71,7 +71,7 @@
 						<span class={firstOk ? 'text-muted-foreground' : 'font-medium'}>{t('Join a group with other families')}</span>
 						{#if !firstOk}
 							<span class="text-muted-foreground text-xs">{t("Without a gateway of your own, your trackers are seen through theirs. Open the group link you got, or create a group.")}</span>
-							<Button size="xs" variant="outline" class="w-fit" onclick={() => { app.setView('detailed'); app.tab = 'settings'; }}>{t('Open Settings')}</Button>
+							<Button size="xs" variant="outline" class="w-fit" onclick={() => app.openSettings('settings-group')}>{t('Open Settings')}</Button>
 						{/if}
 					{:else}
 					<span class={gatewayOk ? 'text-muted-foreground' : 'font-medium'}>{t('Home gateway online')}</span>

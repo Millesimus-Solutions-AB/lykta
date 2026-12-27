@@ -153,8 +153,8 @@ export default {
 	Reconnect: 'Anslut igen',
 	'Show more map': 'Visa mer karta',
 	'Show more of the panel': 'Visa mer av panelen',
-	'Trackers are reporting in, but none is shown yet. Ask whoever set up Lykta to add them, or open **Settings → Show more details**.':
-		'Spårare hörs, men ingen visas än. Be den som satte upp Lykta att lägga till dem, eller öppna **Inställningar → Visa fler detaljer**.',
+	'Trackers are reporting in, but none is shown yet. Ask whoever set up Lykta to add them, or open **Settings → Detailed**.':
+		'Spårare hörs, men ingen visas än. Be den som satte upp Lykta att lägga till dem, eller öppna **Inställningar → Detaljerad**.',
 	'Radios are reporting in. Open **Nodes** and star your trackers to follow them.':
 		'Radioenheter hörs. Öppna **Noder** och stjärnmärk dina spårare för att följa dem.',
 	'Waiting for the first packet from your radios…': 'Väntar på första meddelandet från dina radioenheter…',
@@ -304,9 +304,8 @@ export default {
 	'Alerts come from the app itself, so they only arrive while Lykta is open on this device (it can be in the background).':
 		'Larmen kommer från appen själv, så de kommer bara när Lykta är öppen på den här enheten (den kan ligga i bakgrunden).',
 	'On iPhone, install it to the Home Screen first.': 'På iPhone: lägg först till den på hemskärmen.',
-	'Radios, history, battery and signal details, and disconnecting are in the detailed view.':
-		'Radioenheter, historik, batteri- och signaldetaljer samt frånkoppling finns i den detaljerade vyn.',
-	'Show more details': 'Visa fler detaljer',
+	'More settings': 'Fler inställningar',
+	'Fewer settings': 'Färre inställningar',
 	'Disconnect (keep history)': 'Koppla från (behåll historiken)',
 	'Forget and delete history on this device': 'Glöm och radera historiken på den här enheten',
 	'Delete everything on this device?': 'Radera allt på den här enheten?',

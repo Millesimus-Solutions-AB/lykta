@@ -342,10 +342,10 @@ Each phone or computer picks its own view in **Settings → View on this device*
 | Map | Only the trackers you follow. Today's route only when you tap *Show today's route* | Every radio, with trails for the last hour or today |
 | Tabs | Activity, Places, Settings | Also Nodes and History |
 | Activity | Arrivals, departures, messages and warnings | Also radios coming online |
-| Settings | View, notifications, sharing the setup link, install | Also connection, radios, sync, trip learning and disconnecting |
+| Settings | View, notifications, sharing the setup link, install. *More settings* opens the rest in place | Everything at once: also connection, radios, sync, trip learning, disconnecting and debug |
 
 Every device starts in the simple view. Whoever sets up the family picks Simple or Detailed at the end of the setup
-guide. The choice is stored only on that device (`localStorage`), and *Show more details* switches to the detailed view.
+guide. The choice is stored only on that device (`localStorage`) and can be changed in Settings.
 
 ## Languages
 

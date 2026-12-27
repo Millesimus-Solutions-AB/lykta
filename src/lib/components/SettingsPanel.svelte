@@ -92,41 +92,7 @@
 	}
 </script>
 
-<div class="grid gap-5 p-4 text-sm">
-	<section class="grid gap-2">
-		<h4 class="font-semibold">{t('Language')}</h4>
-		<div class="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1" role="radiogroup" aria-label={t('Language')}>
-			{#each Object.entries(LANGS) as [code, name]}
-				<button
-					role="radio"
-					aria-checked={i18n.lang === code}
-					lang={code}
-					class="rounded-md px-3 py-2 font-medium transition-colors {i18n.lang === code ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}"
-					onclick={() => i18n.set(code as Lang)}>{name}</button
-				>
-			{/each}
-		</div>
-	</section>
-
-	<section class="grid gap-2">
-		<h4 class="font-semibold">{t('View on this device')}</h4>
-		<div class="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1" role="radiogroup" aria-label={t('View')}>
-			{#each [['simple', 'Simple', 'Where everyone is, and when they arrive'], ['detailed', 'Detailed', 'Also battery, signal, radios and history']] as [v, label, hint]}
-				<button
-					role="radio"
-					aria-checked={app.view === v}
-					class="rounded-md px-3 py-2 text-left transition-colors {app.view === v ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}"
-					onclick={() => app.setView(v as 'simple' | 'detailed')}
-				>
-					<span class="block font-medium">{t(label)}</span>
-					<span class="block text-xs leading-snug opacity-80">{t(hint)}</span>
-				</button>
-			{/each}
-		</div>
-		<p class="text-muted-foreground text-xs">{t('Only changes what this phone or computer shows. Other devices keep their own choice.')}</p>
-	</section>
-
-	{#if !app.simple}
+{#snippet advanced()}
 	<section class="grid gap-2">
 		<h4 class="font-semibold">{t('Connection')}</h4>
 		<div class="text-muted-foreground grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
@@ -184,19 +150,8 @@
 			</div>
 		</section>
 	{/if}
-	{/if}
 
 	{#if p?.kind === 'mqtt'}
-		<section class="grid gap-2">
-			<h4 class="font-semibold">{t('Add another phone or computer')}</h4>
-			<p class="text-muted-foreground text-xs">
-				{t("A link that sets up a partner's phone with the same channel, topic and places. It contains your channel key, so only share it privately. The key is in the part after #, which browsers never send to the server.")}
-			</p>
-			<Button variant="outline" onclick={openShare}><QrCode />{t('Share setup link')}</Button>
-		</section>
-	{/if}
-
-	{#if p?.kind === 'mqtt' && !app.simple}
 		<section class="grid gap-3">
 			<h4 class="font-semibold">{t('Sync between your devices')}</h4>
 			<div class="flex items-center justify-between gap-3">
@@ -224,9 +179,9 @@
 		</section>
 	{/if}
 
-	{#if p?.kind === 'mqtt' && !app.simple && app.canGroup}<GroupPanel />{/if}
+	{#if p?.kind === 'mqtt' && app.canGroup}<GroupPanel />{/if}
 
-	{#if p && !app.simple}
+	{#if p}
 		<section class="grid gap-3">
 			<h4 class="font-semibold">{t('Learn usual trips')}</h4>
 			<div class="flex items-center justify-between gap-3">
@@ -240,6 +195,60 @@
 					{t('Off: destinations are guessed from the direction of travel only. Nothing is learned or kept.')}
 				{/if}
 			</p>
+		</section>
+	{/if}
+{/snippet}
+
+{#snippet leave()}
+	<section class="grid gap-2">
+		<Button variant="outline" onclick={() => app.disconnect(false)}><Unplug />{t('Disconnect (keep history)')}</Button>
+		<Button variant="destructive" onclick={() => (confirmForget = true)}><Trash2 />{t('Forget and delete history on this device')}</Button>
+	</section>
+{/snippet}
+
+<div class="grid gap-5 p-4 text-sm">
+	<section class="grid gap-2">
+		<h4 class="font-semibold">{t('Language')}</h4>
+		<div class="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1" role="radiogroup" aria-label={t('Language')}>
+			{#each Object.entries(LANGS) as [code, name]}
+				<button
+					role="radio"
+					aria-checked={i18n.lang === code}
+					lang={code}
+					class="rounded-md px-3 py-2 font-medium transition-colors {i18n.lang === code ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}"
+					onclick={() => i18n.set(code as Lang)}>{name}</button
+				>
+			{/each}
+		</div>
+	</section>
+
+	<section class="grid gap-2">
+		<h4 class="font-semibold">{t('View on this device')}</h4>
+		<div class="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1" role="radiogroup" aria-label={t('View')}>
+			{#each [['simple', 'Simple', 'Where everyone is, and when they arrive'], ['detailed', 'Detailed', 'Also battery, signal, radios and history']] as [v, label, hint]}
+				<button
+					role="radio"
+					aria-checked={app.view === v}
+					class="rounded-md px-3 py-2 text-left transition-colors {app.view === v ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}"
+					onclick={() => app.setView(v as 'simple' | 'detailed')}
+				>
+					<span class="block font-medium">{t(label)}</span>
+					<span class="block text-xs leading-snug opacity-80">{t(hint)}</span>
+				</button>
+			{/each}
+		</div>
+		<p class="text-muted-foreground text-xs">{t('Only changes what this phone or computer shows. Other devices keep their own choice.')}</p>
+	</section>
+
+	{#if !app.simple}{@render advanced()}{/if}
+
+	{#if p?.kind === 'mqtt'}
+		<section class="grid gap-2">
+			<h4 class="font-semibold">{t('Add another phone or computer')}</h4>
+			<p class="text-muted-foreground text-xs">
+				{t("A link that sets up a partner's phone with the same channel, topic and places. It contains your channel key, so only share it privately. The key is in the part after #, which browsers never send to the server.")}
+			</p>
+			<Button variant="outline" onclick={openShare}><QrCode />{t('Share setup link')}</Button>
 		</section>
 	{/if}
 
@@ -274,15 +283,13 @@
 	<Separator />
 
 	{#if app.simple}
-		<section class="grid gap-2">
-			<p class="text-muted-foreground text-xs">{t('Radios, history, battery and signal details, and disconnecting are in the detailed view.')}</p>
-			<Button variant="outline" onclick={() => app.setView('detailed')}><SlidersHorizontal />{t('Show more details')}</Button>
-		</section>
+		<!-- Opens in place: the simple view stays simple. -->
+		<Button variant="outline" aria-expanded={app.moreSettings} onclick={() => (app.moreSettings = !app.moreSettings)}>
+			<SlidersHorizontal />{app.moreSettings ? t('Fewer settings') : t('More settings')}
+		</Button>
+		{#if app.moreSettings}{@render advanced()}{@render leave()}{/if}
 	{:else}
-		<section class="grid gap-2">
-			<Button variant="outline" onclick={() => app.disconnect(false)}><Unplug />{t('Disconnect (keep history)')}</Button>
-			<Button variant="destructive" onclick={() => (confirmForget = true)}><Trash2 />{t('Forget and delete history on this device')}</Button>
-		</section>
+		{@render leave()}
 		<details class="text-muted-foreground text-xs">
 			<summary class="cursor-pointer py-1">{t('Debug')}</summary>
 			<div class="mt-2 grid gap-2">

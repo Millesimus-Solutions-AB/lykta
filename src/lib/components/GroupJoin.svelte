@@ -30,7 +30,7 @@
 			</Dialog.Header>
 			<Dialog.Footer>
 				<Button variant="outline" onclick={close}>{t('Cancel')}</Button>
-				<Button onclick={() => { close(); app.setView('detailed'); app.tab = 'settings'; }}>{t('Go to Settings')}</Button>
+				<Button onclick={() => { close(); app.openSettings('settings-group'); }}>{t('Go to Settings')}</Button>
 			</Dialog.Footer>
 		{:else if same}
 			<Dialog.Header>
