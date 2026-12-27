@@ -10,6 +10,8 @@ const cfg = {
   registration: (process.env.REGISTRATION || 'open') === 'open',
   perIpPerHour: +(process.env.RATE_PER_IP_HOUR || 5),
   maxPerDay: +(process.env.MAX_FAMILIES_PER_DAY || 200),
+  // Home Assistant (homeassistant/): people logged in there may always create families. Its web server marks their requests.
+  fromHome: process.env.HOME_SIGNUPS === '1',
 };
 
 const brokers = new Brokers();
@@ -64,13 +66,15 @@ function send(res, status, body) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  const atHome = cfg.fromHome && req.headers['x-lykta-home'] === '1';
   try {
     if (req.method === 'GET' && url.pathname === '/api/healthz') {
       return send(res, ds.connected ? 200 : 503, { ok: ds.connected, brokers: brokers.status() });
     }
     if (req.method === 'GET' && url.pathname === '/api/info') {
       return send(res, 200, {
-        registration: cfg.registration,
+        site: process.env.SITE_URL || null, // public address, when the app is also shown somewhere else
+        registration: cfg.registration || atHome,
         topicPrefix: env.topicPrefix,
         gateway: brokers.main.gateway, // where gateways go before a family is placed (and for hand-made accounts)
       });
@@ -83,11 +87,11 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && (url.pathname === '/api/families' || url.pathname === '/api/groups')) {
       const group = url.pathname === '/api/groups';
-      if (!cfg.registration) return send(res, 403, { error: 'This server only accepts families and groups added by its admin.' });
+      if (!cfg.registration && !atHome) return send(res, 403, { error: 'This server only accepts families and groups added by its admin.' });
       // JSON only: plain HTML forms on other sites can't send this, so they can't create accounts.
       if (!(req.headers['content-type'] || '').startsWith('application/json')) return send(res, 415, { error: 'JSON only' });
       const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
-      if (!allowed(ip)) return send(res, 429, { error: 'Too many new families or groups from here. Try again in an hour.' });
+      if (!atHome && !allowed(ip)) return send(res, 429, { error: 'Too many new families or groups from here. Try again in an hour.' });
       if (group) {
         // On the family's own broker, because that is where its gateway is connected.
         let body = '';

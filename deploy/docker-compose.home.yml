@@ -1,0 +1,19 @@
+# Lykta at home, behind a proxy that already has ports 80 and 443 (such as Home Assistant's NGINX).
+# The proxy handles HTTPS and sends DOMAIN to WEB_PORT here. The home gateway connects on 1883, inside the home only.
+# Used together with docker-compose.yml through COMPOSE_FILE in .env, which scripts/home.sh writes.
+services:
+  web:
+    environment:
+      SITE_ADDRESS: "http://:8090"
+      TRUSTED_PROXY: ${TRUSTED_PROXY:?set TRUSTED_PROXY in deploy/.env}
+    ports: !override
+      - "${WEB_PORT:-8091}:8090"
+
+  mosquitto:
+    ports: !override
+      - "1883:1883"
+
+networks:
+  default:
+    driver_opts:
+      com.docker.network.bridge.name: lykta0 # a fixed name, so a firewall can have rules for it

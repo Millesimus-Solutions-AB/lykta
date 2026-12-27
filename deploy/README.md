@@ -62,6 +62,27 @@ domain name pointing to it (an `A` record, and `AAAA` if it has IPv6), e.g. `tra
 4. **Start it:** run `deploy/scripts/deploy.sh root@track.example.org` again. After a minute,
    `https://track.example.org` shows the welcome screen with a valid certificate.
 
+## At home
+
+Lykta also runs on a Raspberry Pi or another small Debian computer at home, if you already have a proxy that handles HTTPS
+for your domain. Copy the project there and run, in `deploy/`:
+
+```bash
+sudo scripts/home.sh track.example.org 192.168.0.10 192.168.0.20
+```
+
+The addresses are your domain, the proxy and this computer. The page is then on port 8091 (only for the proxy) and
+gateways at home connect to port 1883. Run `sudo scripts/home.sh` without addresses to update.
+
+- **The proxy** sends the domain to `http://192.168.0.20:8091`, passes on WebSockets, and sets `X-Forwarded-For` and
+  `X-Forwarded-Proto`. Without WebSockets the page opens but never connects.
+- **Don't open 1883 in the router.** At home it isn't protected by TLS.
+- **A firewall of your own** that blocks forwarding also blocks Docker: containers then can't reach the internet, and the
+  build stops. Allow the bridge `lykta0` out, and only the proxy in.
+- **When your family is set up**, set `REGISTRATION=closed` in `.env` and update, so nobody else can create one.
+
+With Home Assistant you can use [the app](../homeassistant/lykta/DOCS.md) instead: one install, nothing to set up here.
+
 ## Updating
 
 Change the code, then run `deploy/scripts/deploy.sh root@track.example.org`. It backs up accounts, rebuilds and restarts

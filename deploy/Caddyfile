@@ -4,6 +4,10 @@
 	# One fixed CA, so the broker always finds the certificate at the same path (see mosquitto/entrypoint.sh).
 	acme_ca https://acme-v02.api.letsencrypt.org/directory
 	admin off
+	# Behind another proxy (docker-compose.home.yml): believe the visitor's address from that one only.
+	servers {
+		trusted_proxies static {$TRUSTED_PROXY}
+	}
 }
 
 (security) {
@@ -21,7 +25,7 @@
 	}
 }
 
-{$DOMAIN} {
+{$SITE_ADDRESS} {
 	import security
 	encode zstd gzip
 

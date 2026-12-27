@@ -19,7 +19,8 @@ services:
         BROKERS: ${BROKERS:-}
     image: lykta-web:latest
     environment:
-      DOMAIN: ${DOMAIN:?set DOMAIN in deploy/.env}
+      SITE_ADDRESS: ${DOMAIN:?set DOMAIN in deploy/.env}
+      TRUSTED_PROXY: 127.0.0.1/32
       ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in deploy/.env}
     ports:
       - "80:80"

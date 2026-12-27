@@ -9,7 +9,7 @@ export function brokerList() {
   const list = [{
     id: 'main',
     adminUrl: env.mqttUrl,
-    browser: process.env.BROWSER_BROKER || `wss://${domain}/mqtt`,
+    browser: process.env.BROWSER_BROKER ?? `wss://${domain}/mqtt`,
     gateway: { address: process.env.GATEWAY_ADDRESS || `${domain}:8883`, tls: (process.env.GATEWAY_TLS || 'true') === 'true' },
   }];
   for (const host of (process.env.BROKERS || '').split(',').map((s) => s.trim()).filter(Boolean)) {
