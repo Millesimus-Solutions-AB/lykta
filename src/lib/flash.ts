@@ -8,14 +8,14 @@ export type FirmwareRelease = { version: string; upstream: string; address: numb
 let releasePromise: Promise<FirmwareRelease | null> | null = null;
 /** The firmware this site offers. */
 export function firmwareRelease(): Promise<FirmwareRelease | null> {
-	releasePromise ??= fetch('/api/gateway-firmware/manifest.json', { cache: 'no-cache' })
+	releasePromise ??= fetch('api/gateway-firmware/manifest.json', { cache: 'no-cache' })
 		.then((r) => (r.ok && (r.headers.get('content-type') || '').includes('json') ? r.json() : null))
 		.catch(() => null);
 	return releasePromise;
 }
 
 export async function downloadImage(img: FirmwareImage): Promise<Uint8Array> {
-	const r = await fetch(`/api/gateway-firmware/${img.file}`);
+	const r = await fetch(`api/gateway-firmware/${img.file}`);
 	if (!r.ok) throw new Error("Couldn't download the firmware. Try again.");
 	const data = new Uint8Array(await r.arrayBuffer());
 	const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', data));

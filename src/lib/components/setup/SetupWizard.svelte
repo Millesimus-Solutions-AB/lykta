@@ -163,7 +163,7 @@
 			});
 		}
 		if (d.gatewayId?.startsWith('!')) {
-			app.tracker.node(d.gatewayId);
+			app.tracker.node(d.gatewayId).is_gateway = true;
 			app.tracker.edit(d.gatewayId, { alias: t('Home gateway') });
 		}
 		if (d.noGateway && !d.gatewayId) {
@@ -467,7 +467,7 @@
 							{/if}
 							<li>{@html tb('You\'ll mark places like **Home** and **School** on the map to get "left home" and "arrived" alerts.')}</li>
 							{#if d.trackers.some((k) => k.kind === 'bike' || k.kind === 'other')}
-								<li>{@html tb("For a bike or other things that stay parked, turn on the **movement alarm** (pencil in Nodes) to be alerted if it's moved.")}</li>
+								<li>{@html tb("For a bike or other things that stay parked, turn on the **movement alarm** (pencil in the list of radios) to be alerted if it's moved.")}</li>
 							{/if}
 							<li>{t("Under Settings you can share the setup with a partner's phone.")}</li>
 						</ul>
@@ -492,7 +492,7 @@
 					{#if d.trackers.some((k) => !k.id) || d.gatewayId === 'manual'}
 						<Alert.Root>
 							<House />
-							<Alert.Description>{@html tb('Radios set up in the Meshtastic app will show up under **Nodes**. Star your trackers there.')}</Alert.Description>
+							<Alert.Description>{@html tb('Radios set up in the Meshtastic app will show up in the **list of radios**. Star your trackers there.')}</Alert.Description>
 						</Alert.Root>
 					{/if}
 					<div class="phone-actions flex">

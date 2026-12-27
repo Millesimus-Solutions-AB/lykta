@@ -1,0 +1,13 @@
+configuration:
+  gateway_address:
+    name: Gateway address
+    description: Where your home gateway finds this machine, for example 192.168.0.10. Leave empty to use this machine's own address.
+  site:
+    name: Own web address
+    description: Only if you also show Lykta on a domain of your own, for example https://lykta.example.org. Links to other phones then open directly.
+  sign_ups:
+    name: Let anyone create a family on your own web address
+    description: In Home Assistant's sidebar it is always possible. Off is safest.
+network:
+  1883/tcp: Home gateways (home network only)
+  8091/tcp: Own web address, for a proxy with HTTPS (closed by default)

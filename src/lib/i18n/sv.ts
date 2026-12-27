@@ -155,8 +155,7 @@ export default {
 	'Show more of the panel': 'Visa mer av panelen',
 	'Trackers are reporting in, but none is shown yet. Ask whoever set up Lykta to add them, or open **Settings → Detailed**.':
 		'Spårare hörs, men ingen visas än. Be den som satte upp Lykta att lägga till dem, eller öppna **Inställningar → Detaljerad**.',
-	'Radios are reporting in. Open **Nodes** and star your trackers to follow them.':
-		'Radioenheter hörs. Öppna **Noder** och stjärnmärk dina spårare för att följa dem.',
+	'Radios are reporting in. Open the **list of radios** and star your trackers to follow them.': 'Radioenheter hör av sig. Öppna **listan över radior** och stjärnmärk era spårare för att följa dem.',
 	'Waiting for the first packet from your radios…': 'Väntar på första meddelandet från dina radioenheter…',
 	'Following {name}': 'Följer {name}',
 	"Show today's route": 'Visa dagens väg',
@@ -205,8 +204,9 @@ export default {
 	'A tracker reporting': 'En spårare hörs',
 	'Waiting for the first position. Take the tracker outside for a minute so the GPS can find satellites.':
 		'Väntar på första positionen. Ta ut spåraren en minut så att GPS:en hittar satelliter.',
-	'Star the tracker in Nodes when it appears.': 'Stjärnmärk spåraren under Noder när den dyker upp.',
-	'Open Nodes': 'Öppna Noder',
+	'Star the tracker in the list of radios when it appears.': 'Stjärnmärk spåraren i listan över radior när den dyker upp.',
+	'Show radios': 'Visa radior',
+	'Your trackers and home gateway: names, what each tracker is on, battery and status light.': 'Era spårare och er basstation: namn, vad varje spårare sitter på, batteri och statuslampa.',
 	'Mark home': 'Markera hemmet',
 	"I'm at home now": 'Jag är hemma nu',
 	'Pick on map': 'Välj på kartan',
@@ -519,11 +519,9 @@ export default {
 	'Your trackers': 'Era spårare',
 	'You\'ll mark places like **Home** and **School** on the map to get "left home" and "arrived" alerts.':
 		'Du markerar platser som **Hem** och **Skola** på kartan för att få larm som "lämnade hemmet" och "kom fram".',
-	"For a bike or other things that stay parked, turn on the **movement alarm** (pencil in Nodes) to be alerted if it's moved.":
-		'För en cykel eller annat som ska stå parkerat: slå på **rörelselarmet** (pennan under Noder) för att få larm om det flyttas.',
+	"For a bike or other things that stay parked, turn on the **movement alarm** (pencil in the list of radios) to be alerted if it's moved.": 'Slå på **rörelselarmet** (pennan i listan över radior) för en cykel eller annat som står parkerat, så får ni veta om det flyttas.',
 	"Under Settings you can share the setup with a partner's phone.": 'Under Inställningar kan du dela inställningen med en partners telefon.',
-	'Radios set up in the Meshtastic app will show up under **Nodes**. Star your trackers there.':
-		'Radioenheter som ställts in i Meshtastic-appen dyker upp under **Noder**. Stjärnmärk dina spårare där.',
+	'Radios set up in the Meshtastic app will show up in the **list of radios**. Star your trackers there.': 'Radior som ställts in i Meshtastic-appen dyker upp i **listan över radior**. Stjärnmärk era spårare där.',
 
 	// ---- Setting up a radio
 	'Set up this radio': 'Ställ in den här radion',
@@ -816,5 +814,10 @@ export default {
 	"Shows that the radio is running. Turn it off for a bedroom, or a hidden tracker.": "Visar att radion är igång. Stäng av den i ett sovrum eller på en gömd spårare.",
 	"Status light": "Statuslampa",
 	"Saving…": "Sparar…",
-	"Connecting…": "Ansluter…"
+	"Connecting…": "Ansluter…",
+	'Picks up your trackers and sends what it hears to your server. It stays at home, so it has no tracker settings.': 'Fångar upp era spårare och skickar vidare det den hör till er server. Den står hemma, så den har inga spårarinställningar.',
+	"Lykta needs a secure address": "Lykta behöver en säker adress",
+	"Your family's key is only ever used on your own devices, and browsers only allow that on addresses starting with https. Open Home Assistant through its https address instead.": "Er familjs nyckel används bara på era egna enheter, och det tillåter webbläsare bara på adresser som börjar med https. Öppna Home Assistant via dess https-adress i stället.",
+	"Your family's key is only ever used on your own devices, and browsers only allow that on addresses starting with https. Open Lykta through its https address instead.": "Er familjs nyckel används bara på era egna enheter, och det tillåter webbläsare bara på adresser som börjar med https. Öppna Lykta via dess https-adress i stället.",
+	"Copy the link and send it privately. On the other device, open Lykta in Home Assistant, choose \"My family is already set up\" and paste it. Anyone who has the link can see where your trackers are.": "Kopiera länken och skicka den privat. Öppna Lykta i Home Assistant på den andra enheten, välj \"Min familj är redan inställd\" och klistra in den. Alla som har länken kan se var era spårare är."
 } as Record<string, string>;

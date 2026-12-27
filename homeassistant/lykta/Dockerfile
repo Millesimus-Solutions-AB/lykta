@@ -1,0 +1,25 @@
+# Lykta as one Home Assistant app: the page, the message server and the family accounts in one container.
+# Build context is the project root: docker build -f homeassistant/lykta/Dockerfile .
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+RUN npm run build && cd deploy/registrar && npm install --omit=dev --no-audit --no-fund
+
+FROM caddy:2-alpine AS caddy
+
+FROM eclipse-mosquitto:2
+RUN apk add --no-cache nodejs
+COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
+COPY --from=build /app/build /srv
+COPY --from=build /app/deploy/registrar /app/registrar
+COPY deploy/mosquitto/mosquitto.conf /app/mosquitto.conf
+COPY homeassistant/lykta/Caddyfile homeassistant/lykta/start.mjs /app/
+ARG BUILD_VERSION=dev
+LABEL io.hass.version="$BUILD_VERSION" io.hass.type="app" io.hass.arch="aarch64|amd64" \
+	org.opencontainers.image.source="https://github.com/Millesimus-Solutions-AB/lykta" \
+	org.opencontainers.image.licenses="AGPL-3.0-only"
+HEALTHCHECK --interval=60s --timeout=5s --start-period=60s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:8080/api/healthz || exit 1
+ENTRYPOINT []
+CMD ["node", "/app/start.mjs"]

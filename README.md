@@ -159,6 +159,12 @@ It includes a load test (`deploy/scripts/bench.sh`); with one CPU the broker car
 strain. For more, extra brokers on other machines can share the families ([several brokers](deploy/README.md#larger-installations-several-brokers)).
 `broker/` is a minimal, broker-only example.
 
+### At home
+
+- **Home Assistant:** everything in one app, with Lykta in the sidebar ([guide](homeassistant/lykta/DOCS.md)). Add this
+  repository's address under **Settings → Apps → App store → ⋮ → Repositories**.
+- **Raspberry Pi or another computer**, behind a proxy you already have: [At home](deploy/README.md#at-home).
+
 ## Setting up a family
 
 Click **Set up my family** on the welcome screen. The guide takes about 10 minutes:
@@ -432,6 +438,7 @@ The Meshtastic protobuf encoding and decoding, channel encryption and radio fram
 | `src/lib/components/setup/` | Setup guide, radio setup, manual fallback |
 | `src/service-worker.ts` | Notifications (no offline caching) |
 | `deploy/` | Production stack: Caddy, Mosquitto, registrar, server scripts |
+| `homeassistant/` | Everything in one Home Assistant app |
 | `broker/` | Minimal broker-only example |
 
 ## Development

@@ -17,7 +17,8 @@
 	});
 	const since = Date.now() / 1000;
 
-	const gatewayOk = $derived(app.stats.decoded > 0 || app.nodes.some((n) => n.last_heard));
+	// A gateway with Lykta's firmware reports to the server by itself. Others are only noticed when a radio is heard.
+	const gatewayOk = $derived(app.stats.decoded > 0 || !!app.lyktaGateway?.online || app.nodes.some((n) => n.last_heard));
 	/** Started without a gateway: being in a group takes its place in the list. */
 	const viaGroup = $derived(app.choseNoGateway && app.noGateway);
 	const firstOk = $derived(viaGroup ? !!app.group : gatewayOk);
@@ -103,8 +104,8 @@
 						{:else if viaGroup}
 							<span class="text-muted-foreground text-xs">{t('Set up a tracker under Settings, so the group knows which one to look for.')}</span>
 						{:else}
-							<span class="text-muted-foreground text-xs">{t('Star the tracker in Nodes when it appears.')}</span>
-							<Button size="xs" variant="outline" class="w-fit" onclick={() => { if (app.simple) app.setView('detailed'); app.tab = 'nodes'; }}>{t('Open Nodes')}</Button>
+							<span class="text-muted-foreground text-xs">{t('Star the tracker in the list of radios when it appears.')}</span>
+							<Button size="xs" variant="outline" class="w-fit" onclick={() => app.showRadios()}>{t('Show radios')}</Button>
 						{/if}
 					{/if}
 				</div>

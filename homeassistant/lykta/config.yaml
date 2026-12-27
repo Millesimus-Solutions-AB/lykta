@@ -1,0 +1,30 @@
+name: Lykta
+version: "0.1.0"
+slug: lykta
+description: See where your children, pets and bikes are, using small Meshtastic radios. Private and without subscription.
+url: https://github.com/Millesimus-Solutions-AB/lykta
+image: ghcr.io/millesimus-solutions-ab/lykta-homeassistant
+stage: experimental
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: services
+# The page in the sidebar. Not only for administrators: the whole family follows the trackers.
+ingress: true
+ingress_port: 8099
+ingress_stream: true
+panel_icon: mdi:map-marker-radius
+panel_title: Lykta
+panel_admin: false
+# Only to look up this machine's address and port, which the gateway needs.
+hassio_api: true
+ports:
+  1883/tcp: 1885
+  8091/tcp: null
+options:
+  sign_ups: false
+schema:
+  gateway_address: match(^[A-Za-z0-9.-]+(:[0-9]+)?$)?
+  site: match(^https://[A-Za-z0-9.-]+(:[0-9]+)?/?$)?
+  sign_ups: bool

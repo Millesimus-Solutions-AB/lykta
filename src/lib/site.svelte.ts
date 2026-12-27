@@ -1,0 +1,27 @@
+/* Where this Lykta lives. Normally on its own address. In Home Assistant's sidebar it is served from a private path that
+ * only works for people logged in there (/api/hassio_ingress/<token>/), so links to other devices need more care. */
+const here = typeof location === 'undefined' ? null : location;
+const HA_PATH = '/api/hassio_ingress/';
+export const inHomeAssistant = !!here?.pathname.startsWith(HA_PATH);
+
+/** Broker for browsers: the env setting, or the server this app is served from (wss://<site>/mqtt). */
+export const DEFAULT_BROKER =
+	(import.meta.env.PUBLIC_MQTT_BROKER as string) ||
+	(here ? `${here.protocol === 'https:' ? 'wss' : 'ws'}://${here.host}${here.pathname.replace(/[^/]*$/, '')}mqtt` : '');
+
+let publicSite = $state<string | null>(null);
+/** The server's own public address (https://…), if it has one besides Home Assistant. From /api/info. */
+export const setPublicSite = (url?: string | null) => void (publicSite = url?.replace(/\/+$/, '') || null);
+
+/** No link can open Lykta directly on another device: it has to be pasted into Lykta inside Home Assistant there. */
+export const mustPaste = () => inHomeAssistant && !publicSite;
+/** What links to this Lykta start with. */
+export const linkBase = () => (inHomeAssistant && publicSite ? `${publicSite}/` : `${here!.origin}${here!.pathname}`);
+
+/** Addresses inside Home Assistant differ between devices and installations, so they always mean "this server". */
+export const knownBroker = (broker: string) => (broker?.includes(HA_PATH) ? DEFAULT_BROKER : broker);
+/** The address to put in a link for another device. */
+export const brokerForLink = (broker: string) =>
+	broker.includes(HA_PATH) && publicSite ? `${publicSite.replace(/^http/, 'ws')}/mqtt` : broker;
+/** The address to connect to from here: Home Assistant's page may only connect to its own server. */
+export const reachableBroker = (broker: string) => (inHomeAssistant ? DEFAULT_BROKER : knownBroker(broker));

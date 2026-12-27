@@ -38,7 +38,7 @@ let asked = false;
 export function latestFirmware(): Latest | null {
 	if (!asked && typeof fetch !== 'undefined') {
 		asked = true;
-		fetch('/api/firmware')
+		fetch('api/firmware')
 			.then((r) => (r.ok && (r.headers.get('content-type') || '').includes('json') ? r.json() : null))
 			.then((j) => (latest = j?.latest ? j : null))
 			.catch(() => {});

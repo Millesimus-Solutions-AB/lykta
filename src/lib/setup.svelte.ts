@@ -3,18 +3,20 @@
 import * as M from './mesh/protocol.js';
 import { t } from './i18n.svelte.js';
 import type { Kind } from './kinds.js';
+import { setPublicSite } from './site.svelte.js';
 import { DEFAULT_BROKER, TOPIC_PREFIX, setupLink, type GroupLink } from './state.svelte.js';
 
 /** Broker address for home gateways: env setting, else this site's host on the TLS port. /api/info can override. */
 export const GATEWAY_MQTT =
 	(import.meta.env.PUBLIC_GATEWAY_MQTT as string) || (typeof location === 'undefined' ? '' : `${location.hostname}:8883`);
 
-export type ServerInfo = { registration: boolean; topicPrefix: string; gateway: { address: string; tls: boolean } | null };
+export type ServerInfo = { site?: string | null; registration: boolean; topicPrefix: string; gateway: { address: string; tls: boolean } | null };
 let infoPromise: Promise<ServerInfo | null> | null = null;
 /** What the hosting server offers (null when the app is served without the Lykta server, e.g. in development). */
 export function serverInfo(): Promise<ServerInfo | null> {
-	infoPromise ??= fetch('/api/info', { headers: { accept: 'application/json' } })
+	infoPromise ??= fetch('api/info', { headers: { accept: 'application/json' } })
 		.then((r) => (r.ok && (r.headers.get('content-type') || '').includes('json') ? r.json() : null))
+		.then((i) => (setPublicSite(i?.site), i))
 		.catch(() => null);
 	return infoPromise;
 }
@@ -25,14 +27,14 @@ export async function registerFamily(): Promise<{
 	topic: string; username: string; password: string;
 	broker?: string; gateway?: { address: string; tls: boolean } | null;
 }> {
-	const r = await fetch('/api/families', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+	const r = await fetch('api/families', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
 	const body = await r.json().catch(() => ({}));
 	if (!r.ok) throw new Error(body.error || `The server said no (${r.status})`);
 	return body;
 }
 /** A new group on the family's server. Its key is made here and only ever travels in the group link. */
 export async function registerGroup(broker: string): Promise<GroupLink> {
-	const r = await fetch('/api/groups', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ broker }) });
+	const r = await fetch('api/groups', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ broker }) });
 	const body = await r.json().catch(() => ({}));
 	if (!r.ok) throw new Error(body.error || `The server said no (${r.status})`);
 	return { b: body.broker || DEFAULT_BROKER, t: body.topic, u: body.username, p: body.password, k: M.b64encode(M.randomPsk()) };

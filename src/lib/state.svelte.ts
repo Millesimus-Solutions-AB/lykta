@@ -9,6 +9,7 @@ import { MqttConn, BleConn, SerialConn, HttpConn, DemoConn } from './mesh/connec
 import * as M from './mesh/protocol.js';
 import { t } from './i18n.svelte.js';
 import { eventText } from './format.js';
+import { DEFAULT_BROKER, brokerForLink, knownBroker, linkBase, reachableBroker } from './site.svelte.js';
 
 export type Channel = { name: string; key: string | null; hash: number; isDefaultKey: boolean };
 export type GroupLink = { b: string; t: string; u: string; p: string; k: string };
@@ -19,10 +20,7 @@ export type Profile =
 	| { kind: 'ble' | 'serial' | 'http'; url?: string }
 	| { kind: 'demo' };
 
-const sameOriginBroker = () =>
-	typeof location === 'undefined' ? '' : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/mqtt`;
-/** Broker for browsers: the env setting, or the server this app is served from (wss://<site>/mqtt). */
-export const DEFAULT_BROKER = (import.meta.env.PUBLIC_MQTT_BROKER as string) || sameOriginBroker();
+export { DEFAULT_BROKER };
 export const TOPIC_PREFIX = (import.meta.env.PUBLIC_TOPIC_PREFIX as string) || 'msh/fam/';
 
 const PROFILE_KEY = 'lykta:profile';
@@ -32,11 +30,11 @@ export const SIMPLE_TABS = ['activity', 'zones', 'settings'];
 /** The link that sets up another device: channel key, server, login and places. The key stays in the part after #. */
 export function setupLink(p: { broker: string; topic: string; username?: string; password?: string; channels: any[] }, zones: any[] = []) {
 	const s = {
-		b: p.broker, t: p.topic, u: p.username, p: p.password,
+		b: brokerForLink(p.broker), t: p.topic, u: p.username, p: p.password,
 		ch: p.channels.filter((c) => c.key).map((c) => ({ n: c.name, k: c.key })),
 		z: zones.map(({ id, name, kind, lat, lon, radius, u }) => ({ id, name, kind, lat, lon, radius, u }))
 	};
-	return `${location.origin}${location.pathname}#setup=${M.b64encode(new TextEncoder().encode(JSON.stringify(s)), true)}`;
+	return `${linkBase()}#setup=${M.b64encode(new TextEncoder().encode(JSON.stringify(s)), true)}`;
 }
 
 function profileId(p: Profile) {
@@ -106,6 +104,13 @@ class AppState {
 		this.moreSettings = true;
 		this.tab = 'settings';
 		if (section) void tick().then(() => document.getElementById(section)?.scrollIntoView({ block: 'start' }));
+	}
+
+	/** The list of radios: its own tab in the detailed view, on top of the page in the simple one. */
+	radiosOpen = $state(false);
+	showRadios() {
+		if (this.simple) this.radiosOpen = true;
+		else this.tab = 'nodes';
 	}
 
 	setView(v: 'simple' | 'detailed') {
@@ -211,7 +216,7 @@ class AppState {
 
 		const tr = this.tracker, p = this.profile as any;
 		const saved = JSON.parse(localStorage.getItem(tr.key('group-rosters')) || 'null');
-		const conn = new GroupConn(link, saved?.t === link.t ? saved.rosters : []) as any;
+		const conn = new GroupConn({ ...link, b: reachableBroker(link.b) }, saved?.t === link.t ? saved.rosters : []) as any;
 		this.groupConn = conn;
 		const member = await memberId(psk, link.t);
 		if (this.groupConn !== conn) return;
@@ -276,6 +281,12 @@ class AppState {
 		const s = parseGatewayStatus(await (await gatewaySealer(psk, this.conn.cfg.topic)).open('fw', bytes));
 		if (!s || (retained && !s.at)) return;
 		this.gatewayFw = { ...s, at: retained ? s.at : Date.now() / 1000 };
+		const node = tr.node(s.id);
+		if (!node.is_gateway) {
+			node.is_gateway = true;
+			tr.save();
+			this.refresh();
+		}
 		localStorage.setItem(tr.key('gateway-fw'), JSON.stringify(this.gatewayFw));
 	}
 	/** The gateway if it runs Lykta's firmware. It reports every 30 min, so if it is heard from long after its last
@@ -320,7 +331,7 @@ class AppState {
 		if (!location.hash.includes('group=')) return;
 		const link = parseGroupLink(location.hash);
 		history.replaceState(null, '', location.pathname);
-		if (link) this.pendingGroup = link;
+		if (link) this.pendingGroup = { ...link, b: knownBroker(link.b) };
 		else toast.error(t("That isn't a valid group link"));
 	}
 
@@ -334,7 +345,7 @@ class AppState {
 				const s = JSON.parse(new TextDecoder().decode(M.b64decode(m[1])));
 				history.replaceState(null, '', location.pathname);
 				const p: Profile = {
-					kind: 'mqtt', broker: s.b, topic: s.t, username: s.u, password: s.p,
+					kind: 'mqtt', broker: knownBroker(s.b), topic: s.t, username: s.u, password: s.p,
 					channels: s.ch.map((c: any) => M.makeChannel(c.n, M.b64decode(c.k)))
 				};
 				if (!localStorage.getItem('lykta:view')) this.setView('simple');
@@ -349,6 +360,7 @@ class AppState {
 		}
 		try {
 			const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null');
+			if (saved?.kind === 'mqtt') saved.broker = knownBroker(saved.broker);
 			if (saved && (saved.kind === 'mqtt' || saved.kind === 'demo')) await this.connect(saved);
 			else if (saved) this.profile = null; // direct radios need a click (browser security)
 		} catch (e) {
@@ -395,7 +407,7 @@ class AppState {
 		this.linkSaved = localStorage.getItem(tr.key('link-saved')) === '1';
 		this.linkLater = Number(localStorage.getItem(tr.key('link-later'))) || 0;
 		if (p.kind === 'mqtt') {
-			conn = new MqttConn(p as any);
+			conn = new MqttConn({ ...p, broker: reachableBroker(p.broker) } as any);
 			this.gatewayFw = JSON.parse(localStorage.getItem(tr.key('gateway-fw')) || 'null');
 			conn.addEventListener('sync', (e: any) => e.detail.sub === 'fw' && void this.onGatewayStatus(e.detail.payload, e.detail.retained));
 			conn.addEventListener('status', (e: any) => e.detail.status === 'connected' && void this.sendGatewaySettings());

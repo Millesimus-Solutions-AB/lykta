@@ -8,6 +8,7 @@
 	import NoGatewayNote from './NoGatewayNote.svelte';
 	import FirmwareDialog from './setup/FirmwareDialog.svelte';
 	import { groupLink, parseGroupLink } from '#lib/mesh/group.js';
+	import { brokerForLink, knownBroker, linkBase } from '#lib/site.svelte.js';
 	import { toast } from 'svelte-sonner';
 	import QRCode from 'qrcode';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -33,7 +34,7 @@
 	let share = $state(false);
 	let leaving = $state(false);
 	let qr = $state('');
-	const url = $derived(g && share ? groupLink(location.origin + location.pathname, g.link) : '');
+	const url = $derived(g && share ? groupLink(linkBase(), { ...g.link, b: brokerForLink(g.link.b) }) : '');
 
 	async function create() {
 		busy = true;
@@ -49,12 +50,12 @@
 		const link = parseGroupLink(pasted);
 		if (!link) return toast.error(t("That isn't a valid group link"));
 		pasted = '';
-		app.pendingGroup = link as any;
+		app.pendingGroup = { ...(link as any), b: knownBroker((link as any).b) };
 	}
 	async function openShare() {
 		qr = '';
 		share = true;
-		qr = await QRCode.toDataURL(groupLink(location.origin + location.pathname, g!.link), { margin: 2, width: 320, errorCorrectionLevel: 'L' }).catch(() => '');
+		qr = await QRCode.toDataURL(groupLink(linkBase(), { ...g!.link, b: brokerForLink(g!.link.b) }), { margin: 2, width: 320, errorCorrectionLevel: 'L' }).catch(() => '');
 	}
 	async function copy() {
 		try {

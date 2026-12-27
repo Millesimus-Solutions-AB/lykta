@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mustPaste } from '#lib/site.svelte.js';
 	import { app } from '#lib/state.svelte.js';
 	import { t, tb, i18n, LANGS, type Lang } from '#lib/i18n.svelte.js';
 	import { toast } from 'svelte-sonner';
@@ -21,6 +22,7 @@
 	import { install } from '#lib/install.svelte.js';
 	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import Share from '@lucide/svelte/icons/share';
+	import RadioTower from '@lucide/svelte/icons/radio-tower';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import AddRadioDialog from './setup/AddRadioDialog.svelte';
 	import GroupPanel from './GroupPanel.svelte';
@@ -242,7 +244,13 @@
 		<p class="text-muted-foreground text-xs">{t('Only changes what this phone or computer shows. Other devices keep their own choice.')}</p>
 	</section>
 
-	{#if !app.simple}{@render advanced()}{/if}
+	{#if app.simple}
+		<section class="grid gap-2">
+			<h4 class="font-semibold">{t('Radios')}</h4>
+			<p class="text-muted-foreground text-xs">{t('Your trackers and home gateway: names, what each tracker is on, battery and status light.')}</p>
+			<Button variant="outline" onclick={() => app.showRadios()}><RadioTower />{t('Show radios')}</Button>
+		</section>
+	{:else}{@render advanced()}{/if}
 
 	{#if p?.kind === 'mqtt'}
 		<section class="grid gap-2">
@@ -325,11 +333,17 @@
 		<Dialog.Header>
 			<Dialog.Title>{t('Add another phone or computer')}</Dialog.Title>
 			<Dialog.Description>
-				{t("Scan with the other phone's camera to open Lykta with your family's setup. Anyone who scans this can see where your trackers are, so only show it to people you trust.")}
+				{#if mustPaste()}
+					{t('Copy the link and send it privately. On the other device, open Lykta in Home Assistant, choose "My family is already set up" and paste it. Anyone who has the link can see where your trackers are.')}
+				{:else}
+					{t("Scan with the other phone's camera to open Lykta with your family's setup. Anyone who scans this can see where your trackers are, so only show it to people you trust.")}
+				{/if}
 			</Dialog.Description>
 		</Dialog.Header>
 		<div class="flex justify-center">
-			{#if shareQr}
+			{#if mustPaste()}
+				<!-- a QR code would open an address that only works inside Home Assistant -->
+			{:else if shareQr}
 				<img src={shareQr} alt={t("QR code with your family's setup link")} class="size-64 rounded-lg bg-white p-1" />
 			{:else if shareUrl}
 				<div class="text-muted-foreground flex size-64 items-center justify-center text-center text-xs">

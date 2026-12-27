@@ -18,7 +18,7 @@ sw.addEventListener('notificationclick', (e) => {
 			const all = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
 			const open = all.find((c) => new URL(c.url).origin === sw.location.origin);
 			if (open) return open.focus();
-			return sw.clients.openWindow('/');
+			return sw.clients.openWindow(sw.registration.scope);
 		})()
 	);
 });

@@ -20,6 +20,7 @@
 	import { isLykta } from '#lib/flash.js';
 	import { firmwareOf, latestFirmware, isOlder, shortVersion, FLASHER_URL } from '#lib/firmware.svelte.js';
 
+	let { onfollow }: { onfollow?: () => void } = $props();
 	let q = $state('');
 	let profileFor = $state<string | null>(null);
 	const profileNode = $derived(app.nodes.find((n) => n.id === profileFor) ?? null);
@@ -70,7 +71,7 @@
 			>
 				<Star class="size-5" fill={n.tracked ? 'currentColor' : 'none'} />
 			</button>
-			<button class="min-w-0 flex-1 text-left" onclick={() => n.lat != null && app.follow(n.id)}>
+			<button class="min-w-0 flex-1 text-left" onclick={() => { if (n.lat != null) { app.follow(n.id); onfollow?.(); } }}>
 				<div class="flex items-center gap-2">
 					{#if n.tracked && kindOf(n) !== 'person'}
 						{@const K = KINDS[kindOf(n)].icon}
@@ -100,29 +101,36 @@
 					{/snippet}
 				</Popover.Trigger>
 				<Popover.Content class="grid max-h-[calc(var(--bits-floating-available-height)-8px)] w-72 gap-3 overflow-y-auto">
-					<div class="grid gap-1.5">
-						<Label>{t('What is it on?')}</Label>
-						<div class="grid grid-cols-2 gap-1.5">
-							{#each KIND_LIST as k}
-								{@const K = KINDS[k].icon}
-								<Button
-									size="sm"
-									variant={kindOf(n) === k ? 'default' : 'outline'}
-									class="justify-start"
-									onclick={() => edit(n.id, { kind: k })}
-								>
-									<K />{KINDS[k].short}
-								</Button>
-							{/each}
+					{#if n.is_gateway && !n.tracked}
+						<div class="grid gap-0.5">
+							<span class="text-sm font-medium">{t('Home gateway')}</span>
+							<span class="text-muted-foreground text-xs">{t('Picks up your trackers and sends what it hears to your server. It stays at home, so it has no tracker settings.')}</span>
 						</div>
-					</div>
-					<label class="flex items-start justify-between gap-3">
-						<span class="grid gap-0.5">
-							<span class="text-sm font-medium">{t('Movement alarm')}</span>
-							<span class="text-muted-foreground text-xs">{t('Alert if it moves more than about 60 m from where it is now. For a parked bike, a car, a bag.')}</span>
-						</span>
-						<Switch checked={!!n.guard} onCheckedChange={(v) => edit(n.id, { guard: v, ...(v ? { tracked: true } : {}) })} />
-					</label>
+					{:else}
+						<div class="grid gap-1.5">
+							<Label>{t('What is it on?')}</Label>
+							<div class="grid grid-cols-2 gap-1.5">
+								{#each KIND_LIST as k}
+									{@const K = KINDS[k].icon}
+									<Button
+										size="sm"
+										variant={kindOf(n) === k ? 'default' : 'outline'}
+										class="justify-start"
+										onclick={() => edit(n.id, { kind: k })}
+									>
+										<K />{KINDS[k].short}
+									</Button>
+								{/each}
+							</div>
+						</div>
+						<label class="flex items-start justify-between gap-3">
+							<span class="grid gap-0.5">
+								<span class="text-sm font-medium">{t('Movement alarm')}</span>
+								<span class="text-muted-foreground text-xs">{t('Alert if it moves more than about 60 m from where it is now. For a parked bike, a car, a bag.')}</span>
+							</span>
+							<Switch checked={!!n.guard} onCheckedChange={(v) => edit(n.id, { guard: v, ...(v ? { tracked: true } : {}) })} />
+						</label>
+					{/if}
 					{#if n.tracked && !n.is_gateway}
 						<Button variant="outline" size="sm" class="justify-start" onclick={() => { profileFor = n.id; profileOpen = true; }}>
 							<BatteryMedium />{t('Battery and updates')}{#if profileOf(n.profile)}<span class="text-muted-foreground ml-auto text-xs">{t(profileOf(n.profile)!.label)}</span>{/if}
@@ -133,19 +141,21 @@
 						<Label>{t('Display name')}</Label>
 						<Input value={n.alias ?? ''} placeholder={n.long_name ?? n.id} onchange={(e) => edit(n.id, { alias: e.currentTarget.value.trim() || null })} />
 					</div>
-					<div class="grid gap-1.5">
-						<Label>{t('Colour')}</Label>
-						<div class="flex flex-wrap gap-1.5">
-							{#each PALETTE as c}
-								<button
-									class="size-6 rounded-full border-2 {n.color === c ? 'border-foreground' : 'border-transparent'}"
-									style="background:{c}"
-									onclick={() => edit(n.id, { color: c })}
-									aria-label={t('Colour {c}', { c })}
-								></button>
-							{/each}
+					{#if !n.is_gateway || n.tracked}
+						<div class="grid gap-1.5">
+							<Label>{t('Colour')}</Label>
+							<div class="flex flex-wrap gap-1.5">
+								{#each PALETTE as c}
+									<button
+										class="size-6 rounded-full border-2 {n.color === c ? 'border-foreground' : 'border-transparent'}"
+										style="background:{c}"
+										onclick={() => edit(n.id, { color: c })}
+										aria-label={t('Colour {c}', { c })}
+									></button>
+								{/each}
+							</div>
 						</div>
-					</div>
+					{/if}
 				</Popover.Content>
 			</Popover.Root>
 		</li>

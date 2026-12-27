@@ -1,0 +1,13 @@
+configuration:
+  gateway_address:
+    name: Basstationens serveradress
+    description: Var er basstation hittar den här datorn, till exempel 192.168.0.10. Lämna tomt för att använda datorns egen adress.
+  site:
+    name: Egen webbadress
+    description: Bara om ni också visar Lykta på en egen domän, till exempel https://lykta.example.org. Länkar till andra telefoner öppnas då direkt.
+  sign_ups:
+    name: Låt vem som helst skapa en familj på er egen webbadress
+    description: I Home Assistants sidomeny går det alltid. Av är säkrast.
+network:
+  1883/tcp: Basstationer (bara hemmanätverket)
+  8091/tcp: Egen webbadress, för en proxy med HTTPS (stängd från början)

@@ -184,7 +184,7 @@
 			<p class="text-muted-foreground text-xs">
 				{t("Made by Lykta, not by the Meshtastic project. To go back to standard Meshtastic, use the official flasher and choose Update.")}
 				<a class="underline" href={FLASHER_URL} target="_blank" rel="noopener noreferrer">Meshtastic Web Flasher</a>
-				· <a class="underline" href="/api/gateway-firmware/lykta-gateway.patch" target="_blank">{t('Source code of the change')}</a>
+				· <a class="underline" href="api/gateway-firmware/lykta-gateway.patch" target="_blank">{t('Source code of the change')}</a>
 			</p>
 		{/if}
 	</Dialog.Content>

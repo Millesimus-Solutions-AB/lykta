@@ -3,6 +3,8 @@
 	import { app } from '#lib/state.svelte.js';
 	import { t, tb } from '#lib/i18n.svelte.js';
 	import { when } from '#lib/format.js';
+	import { inHomeAssistant } from '#lib/site.svelte.js';
+	import { serverInfo } from '#lib/setup.svelte.js';
 	import ConnectScreen from '#lib/components/ConnectScreen.svelte';
 	import MapView from '#lib/components/MapView.svelte';
 	import PersonCard from '#lib/components/PersonCard.svelte';
@@ -53,7 +55,10 @@
 	);
 	const lastDirect = $derived(app.ready && !app.profile ? app.lastDirect() : null);
 
-	onMount(() => app.boot());
+	onMount(() => {
+		if (inHomeAssistant) void serverInfo(); // the address to use in links to other devices
+		return void app.boot();
+	});
 
 	// Phones: the panel is a bottom sheet. Drag the handle (or tap it) to switch between map, half and full screen.
 	const SHEET = { peek: 34, half: 54, full: 90 }; // % of screen height
@@ -83,7 +88,17 @@
 	const sheetStyle = $derived(dragH != null ? `--sheet-h:${dragH}px` : `--sheet-h:${SHEET[app.sheet]}dvh`);
 </script>
 
-{#if !app.ready}
+{#if !isSecureContext}
+	<!-- Browsers only offer encryption (and USB and Bluetooth) on https. -->
+	<div class="mx-auto grid h-dvh max-w-md content-center gap-2 p-6 text-sm">
+		<h1 class="text-lg font-semibold">{t('Lykta needs a secure address')}</h1>
+		<p class="text-muted-foreground">
+			{inHomeAssistant
+				? t("Your family's key is only ever used on your own devices, and browsers only allow that on addresses starting with https. Open Home Assistant through its https address instead.")
+				: t("Your family's key is only ever used on your own devices, and browsers only allow that on addresses starting with https. Open Lykta through its https address instead.")}
+		</p>
+	</div>
+{:else if !app.ready}
 	<div class="text-muted-foreground grid h-dvh place-items-center text-sm">{t('Loading…')}</div>
 {:else if !app.profile}
 	<div class="h-dvh overflow-auto">
@@ -160,7 +175,7 @@
 						{#if app.simple}
 							{@html tb('Trackers are reporting in, but none is shown yet. Ask whoever set up Lykta to add them, or open **Settings → Detailed**.')}
 						{:else}
-							{@html tb('Radios are reporting in. Open **Nodes** and star your trackers to follow them.')}
+							{@html tb('Radios are reporting in. Open the **list of radios** and star your trackers to follow them.')}
 						{/if}
 					</p>
 				{:else}
@@ -228,6 +243,14 @@
 		</main>
 	</div>
 {/if}
+
+<!-- Simple view: the radios, which have their own tab in the detailed view -->
+<Dialog.Root bind:open={app.radiosOpen}>
+	<Dialog.Content class="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+		<Dialog.Header class="p-4 pb-0"><Dialog.Title>{t('Radios')}</Dialog.Title></Dialog.Header>
+		<div class="min-h-0 overflow-y-auto"><NodesPanel onfollow={() => (app.radiosOpen = false)} /></div>
+	</Dialog.Content>
+</Dialog.Root>
 
 {#if app.ready}<GroupJoin />{/if}
 
