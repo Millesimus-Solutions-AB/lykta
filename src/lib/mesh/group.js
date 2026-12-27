@@ -19,6 +19,7 @@ import * as M from "./protocol.js";
 import mqtt from "mqtt";
 
 const ROSTER_DAYS = 30;     // a family that hasn't opened Lykta for this long is no longer passed on
+const AHEAD_MS = 2 * 3600_000; // allows for a phone with its clock an hour or two off
 const MAX_NODES = 50, MAX_MEMBERS = 200;
 const MAX_GATEWAY_NODES = 900; // LyktaGroup::MAX_NODES
 const FRESH_S = 600;        // packets through the group must be this recent by the tracker's own clock
@@ -94,6 +95,9 @@ function parseGatewayStatus(b) {
   return { inGroup: !!(b[1] & 1), id: M.nodeId(d.getUint32(2, true)), passedOn: d.getUint32(6, true), at: d.getUint32(10, true), version: dec.decode(b.subarray(14)) };
 }
 
+/** The newest list from a family wins, so one dated far ahead would block all its real ones, and never expire. */
+const fromFuture = (at) => at > Date.now() + AHEAD_MS;
+
 /** Connection to a group. Events: "status", "rosters" (someone joined, left or changed trackers), "raw" (a packet). */
 class GroupConn extends EventTarget {
   /** rosters: as last seen, because the broker forgets them when it restarts until each family opens Lykta again. */
@@ -101,7 +105,7 @@ class GroupConn extends EventTarget {
     super();
     this.link = link;
     this.status = "idle"; this.detail = "";
-    this.rosters = new Map(rosters);    // member -> { at, nodes }
+    this.rosters = new Map(rosters.filter(([, r]) => !fromFuture(r.at)));    // member -> { at, nodes }
   }
   async start() {
     this.sealer = await Sealer.create(await groupKey(this.link));
@@ -131,7 +135,7 @@ class GroupConn extends EventTarget {
     const raw = await this.sealer.open(sub, bytes);
     let r = null;
     try { r = raw && JSON.parse(dec.decode(raw)); } catch { /* not a roster */ }
-    if (!r || typeof r.at !== "number" || !Array.isArray(r.nodes)) return;
+    if (!r || typeof r.at !== "number" || !Array.isArray(r.nodes) || fromFuture(r.at)) return;
     if (!this.rosters.has(member) && this.rosters.size >= MAX_MEMBERS) return;
     if ((this.rosters.get(member)?.at ?? 0) > r.at) return;
     this.rosters.set(member, { at: r.at, nodes: r.nodes.filter((n) => Number.isInteger(n) && n > 0 && n < 0xffffffff).slice(0, MAX_NODES) });
