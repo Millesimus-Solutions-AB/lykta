@@ -1,0 +1,4 @@
+# One broker user per family, named after the family's topic slug.
+# Each family can only read/write its own topic: other families can't even see its metadata.
+#   mosquitto_passwd /mosquitto/config/passwd your-family-x7k2
+pattern readwrite msh/fam/%u/#

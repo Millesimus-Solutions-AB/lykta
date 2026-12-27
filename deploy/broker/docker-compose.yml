@@ -1,0 +1,65 @@
+# Extra Lykta broker, for larger installations. Runs on its own machine with its own host name
+# (e.g. b.track.example.org); the main server's registrar places new families here when it is the least busy.
+# Run from this folder:  docker compose up -d     (scripts/deploy-broker.sh does it for you)
+name: lykta-broker
+
+x-defaults: &defaults
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  # Only gets the certificate and forwards browsers (wss://DOMAIN/mqtt) to the broker. No app is served here.
+  caddy:
+    <<: *defaults
+    image: caddy:2-alpine
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in deploy/broker/.env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in deploy/broker/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/caddy:/data
+      - ./data/caddy-config:/config
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Same broker setup as the main server. The registrar manages accounts here as "admin" over TLS (8883),
+  # so ADMIN_PASSWORD must be the same as in the main server's deploy/.env.
+  mosquitto:
+    <<: *defaults
+    image: eclipse-mosquitto:2
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    environment:
+      DOMAIN: ${DOMAIN}
+      ADMIN_USER: admin
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in deploy/broker/.env (same as the main server)}
+    ports:
+      - "8883:8883"
+      - "${MQTT_PLAIN_BIND:-0.0.0.0}:1883:1883"
+    volumes:
+      - ../mosquitto/entrypoint.sh:/entrypoint.sh:ro
+      - ../mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./data/mosquitto:/mosquitto/data
+      - ./data/caddy/caddy:/caddy:ro
+    tmpfs: [/mosquitto/certs, /mosquitto/config/conf.d]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, KILL, DAC_OVERRIDE]
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 1884 && nc -z 127.0.0.1 9001"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

@@ -1,0 +1,28 @@
+# Extra broker: certificate for DOMAIN (also used by Mosquitto on 8883) and MQTT over WebSockets for browsers.
+{
+	email {$ACME_EMAIL}
+	# Same fixed CA as the main server, so mosquitto/entrypoint.sh finds the certificate.
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
+	admin off
+}
+
+{$DOMAIN} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+	handle /mqtt {
+		reverse_proxy mosquitto:9001 {
+			stream_close_delay 5m
+		}
+	}
+	handle {
+		respond "Lykta broker" 404
+	}
+}
+
+http://127.0.0.1:8081 {
+	respond /healthz "ok" 200
+}

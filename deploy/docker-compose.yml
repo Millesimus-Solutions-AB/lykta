@@ -1,0 +1,90 @@
+# Lykta production stack. Run from this folder:  docker compose up -d --build
+name: lykta
+
+x-defaults: &defaults
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  web:
+    <<: *defaults
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        # Extra brokers the app may connect to (allowed in the page's Content-Security-Policy).
+        BROKERS: ${BROKERS:-}
+    image: lykta-web:latest
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in deploy/.env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in deploy/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./data/caddy:/data
+      - ./data/caddy-config:/config
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      mosquitto: { condition: service_started }
+      registrar: { condition: service_started }
+
+  mosquitto:
+    <<: *defaults
+    image: eclipse-mosquitto:2
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    environment:
+      DOMAIN: ${DOMAIN}
+      ADMIN_USER: admin
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?run scripts/setup-env.sh first}
+    ports:
+      - "8883:8883"
+      # Plain MQTT for gateways. Set MQTT_PLAIN_BIND=127.0.0.1 in .env to close it.
+      - "${MQTT_PLAIN_BIND:-0.0.0.0}:1883:1883"
+    volumes:
+      - ./mosquitto/entrypoint.sh:/entrypoint.sh:ro
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./data/mosquitto:/mosquitto/data
+      - ./data/caddy/caddy:/caddy:ro
+    tmpfs: [/mosquitto/certs, /mosquitto/config/conf.d]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID, KILL, DAC_OVERRIDE]
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 1884 && nc -z 127.0.0.1 9001"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  registrar:
+    <<: *defaults
+    build: ./registrar
+    image: lykta-registrar:latest
+    environment:
+      MQTT_URL: mqtt://mosquitto:1884
+      ADMIN_USER: admin
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      TOPIC_PREFIX: msh/fam/
+      REGISTRATION: ${REGISTRATION:-open}
+      GATEWAY_ADDRESS: ${GATEWAY_ADDRESS:-${DOMAIN}:8883}
+      GATEWAY_TLS: ${GATEWAY_TLS:-true}
+      DOMAIN: ${DOMAIN}
+      BROKERS: ${BROKERS:-}
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 256m # holds the gateway firmware, about 30 MB
+    depends_on:
+      mosquitto: { condition: service_started }

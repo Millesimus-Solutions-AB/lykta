@@ -1,0 +1,98 @@
+import { i18n, t } from './i18n.svelte.js';
+
+/** A date in the current language, Swedish style ("Sat, 5 Dec" / "lör 5 dec"; no period after the month). */
+export const date = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleDateString(i18n.locale, o).replace(/\.$/, '');
+
+export function ago(time: number | null | undefined, now: number) {
+	if (!time) return t('never');
+	const s = Math.max(0, Math.round(now - time));
+	if (s < 10) return t('just now');
+	if (s < 60) return t('{s} s ago', { s });
+	const m = Math.floor(s / 60);
+	if (m < 60) return t('{m} min ago', { m });
+	const h = Math.floor(m / 60);
+	if (h < 24) return t('{h} h {m} min ago', { h, m: m % 60 });
+	return date(new Date(time * 1000), { day: 'numeric', month: 'short' });
+}
+
+export const clock = (time: number) => new Date(time * 1000).toLocaleTimeString(i18n.locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+/** Clock time, prefixed with the day when it isn't today ("yesterday 15:35"). */
+export function when(time: number) {
+	const d = new Date(time * 1000), today = new Date();
+	if (d.toDateString() === today.toDateString()) return clock(time);
+	const y = new Date();
+	y.setDate(today.getDate() - 1);
+	const day = d.toDateString() === y.toDateString() ? t('yesterday') : date(d, { weekday: 'short', day: 'numeric', month: 'short' });
+	return `${day} ${clock(time)}`;
+}
+
+/** A time ahead: "15:00", "tomorrow 15:00" or "Thu 15:00". */
+export function ahead(time: number) {
+	const d = new Date(time * 1000), today = new Date();
+	if (d.toDateString() === today.toDateString()) return clock(time);
+	const tm = new Date();
+	tm.setDate(today.getDate() + 1);
+	const day = d.toDateString() === tm.toDateString() ? t('tomorrow') : date(d, { weekday: 'short' });
+	return `${day} ${clock(time)}`;
+}
+
+export function dist(m: number | null | undefined) {
+	if (m == null) return '–';
+	return m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
+}
+
+export function dur(s: number) {
+	s = Math.max(0, Math.round(s));
+	if (s < 60) return '< 1 min';
+	const m = Math.round(s / 60);
+	return m < 60 ? `${m} min` : t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 });
+}
+
+export const kmh = (ms: number | null | undefined) => (ms == null ? '–' : `${(ms * 3.6).toFixed(ms * 3.6 < 10 ? 1 : 0)} km/h`);
+
+export function compass(deg: number | null | undefined) {
+	if (deg == null) return '';
+	return t(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8]);
+}
+
+/** Freshness of a position: 'fresh' | 'aging' | 'stale'. */
+export function freshness(n: any, now: number, staleMin = 15) {
+	if (n.stale) return 'stale';
+	const age = now - (n.pos_time || 0);
+	if (age < 120) return 'fresh';
+	if (n.zone != null) return age < 3 * staleMin * 60 ? 'fresh' : 'aging'; // stationary in a zone reports rarely
+	return age < staleMin * 60 ? 'aging' : 'stale';
+}
+
+/** How someone is moving. Trackers report about every 1–2 minutes while moving (battery saver), so this is an
+ * average over the last few minutes, and it says "was" once the last position is older than a moving tracker
+ * would normally send. */
+export function movement(n: any, now: number) {
+	const age = now - (n.pos_time || 0);
+	// Prefer the speed averaged over the recent path; fall back to the GPS speed of the last fix.
+	const v = n.trip?.avg_speed ?? n.speed ?? 0;
+	const what = n.kind || 'person';
+	// Speeds in m/s. A walk is up to ~8 km/h, a bike up to ~27 km/h (a dog can run as fast as a bike).
+	const kind =
+		v < 0.5 ? null
+		: what === 'pet' ? (v < 2.2 ? ['pet', 'Moving'] : v < 9 ? ['pet', 'Running'] : ['car', 'In a vehicle'])
+		: what === 'bike' ? (v < 2.2 ? ['walk', 'Being walked'] : v < 9 ? ['bike', 'Being ridden'] : ['car', 'In a vehicle'])
+		: what === 'other' ? (v < 7.5 ? ['move', 'Moving'] : ['car', 'In a vehicle'])
+		: v < 2.2 ? ['walk', 'Walking'] : v < 7.5 ? ['bike', 'Cycling'] : ['car', 'In a vehicle'];
+	const still = what === 'person' ? 'Stopped' : what === 'pet' ? 'Resting' : what === 'bike' ? 'Parked' : 'Still';
+	if (!kind) return { mode: 'still', label: t(still), current: true };
+	if (age <= 240) return { mode: kind[0], label: t(kind[1]), current: true };
+	const min = Math.round(age / 60);
+	return { mode: kind[0], label: t(`Was ${kind[1].toLowerCase()} {min} min ago`, { min }), current: false };
+}
+
+/** An activity entry in the current language. New entries carry a template and values; older ones only English text. */
+export function eventText(ev: { text: string; tpl?: string; args?: Record<string, any> }) {
+	if (!ev.tpl) return ev.text;
+	const a = { ...ev.args };
+	if (a.dur_s != null) a.dur = dur(a.dur_s);
+	if (a.at_s != null) a.time = ahead(a.at_s);
+	if (a.place == null && ev.tpl.includes('{place}')) a.place = t('outside known places');
+	return t(ev.tpl, a);
+}

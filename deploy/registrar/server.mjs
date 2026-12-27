@@ -1,0 +1,125 @@
+// Lykta registrar: hands out per-family broker accounts. Stores no personal data: an account is just a random
+// name and a password hash inside Mosquitto. Also tells the app the latest Meshtastic firmware version.
+import http from 'node:http';
+import { createFamily, createGroup, env, upgradeFamilies } from './lib.mjs';
+import { Brokers } from './brokers.mjs';
+import { checkGatewayFirmware, sendGatewayFirmware } from './gateway-firmware.mjs';
+
+const cfg = {
+  port: +(process.env.PORT || 8080),
+  registration: (process.env.REGISTRATION || 'open') === 'open',
+  perIpPerHour: +(process.env.RATE_PER_IP_HOUR || 5),
+  maxPerDay: +(process.env.MAX_FAMILIES_PER_DAY || 200),
+};
+
+const brokers = new Brokers();
+const ds = brokers.main.ds; // the main server's broker: health and restarts follow it
+for (const b of brokers.list) upgradeFamilies(b.ds).catch((e) => console.error(`upgrading families on ${b.id}:`, e.message));
+
+// ---- rate limiting (in memory only; nothing about visitors is written anywhere)
+const hits = new Map();
+let today = { day: '', count: 0 };
+function allowed(ip) {
+  const now = Date.now();
+  const list = (hits.get(ip) || []).filter((t) => now - t < 3600_000);
+  const day = new Date().toISOString().slice(0, 10);
+  if (today.day !== day) today = { day, count: 0 };
+  if (list.length >= cfg.perIpPerHour || today.count >= cfg.maxPerDay) return false;
+  list.push(now);
+  hits.set(ip, list);
+  today.count++;
+  return true;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, list] of hits) if (list.every((t) => now - t > 3600_000)) hits.delete(ip);
+}, 600_000).unref();
+
+// ---- latest firmware (fetched by the server so visitors' browsers don't contact GitHub)
+let firmware = { latest: null, url: null, checkedAt: null };
+async function checkFirmware() {
+  try {
+    const r = await fetch('https://api.github.com/repos/meshtastic/firmware/releases?per_page=20', {
+      headers: { accept: 'application/vnd.github+json', 'user-agent': 'lykta-registrar' },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!r.ok) throw new Error(`GitHub ${r.status}`);
+    const rel = (await r.json()).find((x) => !x.draft && !x.prerelease);
+    const m = rel && /(\d+\.\d+\.\d+)/.exec(rel.tag_name || '');
+    if (m) firmware = { latest: m[1], url: rel.html_url, checkedAt: new Date().toISOString() };
+  } catch (e) {
+    console.error('firmware check:', e.message);
+  }
+}
+for (const check of [checkFirmware, checkGatewayFirmware]) {
+  check();
+  setInterval(check, 6 * 3600_000).unref();
+}
+
+// ---- HTTP
+function send(res, status, body) {
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  try {
+    if (req.method === 'GET' && url.pathname === '/api/healthz') {
+      return send(res, ds.connected ? 200 : 503, { ok: ds.connected, brokers: brokers.status() });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/info') {
+      return send(res, 200, {
+        registration: cfg.registration,
+        topicPrefix: env.topicPrefix,
+        gateway: brokers.main.gateway, // where gateways go before a family is placed (and for hand-made accounts)
+      });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/firmware') {
+      return send(res, 200, firmware);
+    }
+    if (req.method === 'GET' && url.pathname.startsWith('/api/gateway-firmware/')) {
+      return sendGatewayFirmware(res, url.pathname.slice('/api/gateway-firmware/'.length));
+    }
+    if (req.method === 'POST' && (url.pathname === '/api/families' || url.pathname === '/api/groups')) {
+      const group = url.pathname === '/api/groups';
+      if (!cfg.registration) return send(res, 403, { error: 'This server only accepts families and groups added by its admin.' });
+      // JSON only: plain HTML forms on other sites can't send this, so they can't create accounts.
+      if (!(req.headers['content-type'] || '').startsWith('application/json')) return send(res, 415, { error: 'JSON only' });
+      const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+      if (!allowed(ip)) return send(res, 429, { error: 'Too many new families or groups from here. Try again in an hour.' });
+      if (group) {
+        // On the family's own broker, because that is where its gateway is connected.
+        let body = '';
+        for await (const c of req) if ((body += c).length > 1000) return send(res, 413, { error: 'Too long' });
+        const want = (() => { try { return JSON.parse(body).broker; } catch { return null; } })();
+        const g = brokers.list.find((x) => x.browser === want) ?? brokers.main;
+        return send(res, 201, { ...(await createGroup(g.ds)), broker: g.browser });
+      }
+      const b = brokers.pick();
+      const fam = await createFamily(b.ds);
+      b.families = (b.families ?? 0) + 1;
+      // Tell the app where this family lives: browsers and the home gateway connect to this broker.
+      return send(res, 201, { ...fam, broker: b.browser, gateway: b.gateway });
+    }
+    send(res, 404, { error: 'Not found' });
+  } catch (e) {
+    console.error(req.method, url.pathname, e.message);
+    send(res, 500, { error: 'Something went wrong. Try again.' });
+  }
+});
+server.requestTimeout = 10_000;
+server.headersTimeout = 5_000;
+server.listen(cfg.port, () => console.log(`registrar on :${cfg.port}, registration ${cfg.registration ? 'open' : 'closed'}`));
+
+// If the broker stays unreachable, exit so Docker restarts us with a clean state.
+setInterval(() => {
+  if (!ds.connected && Date.now() - ds.lastConnected > 120_000) {
+    console.error('broker unreachable for 2 minutes, exiting');
+    process.exit(1);
+  }
+}, 10_000).unref();
+
+const stop = () => { server.close(); brokers.close(); setTimeout(() => process.exit(0), 500).unref(); };
+process.on('SIGTERM', stop);
+process.on('SIGINT', stop);

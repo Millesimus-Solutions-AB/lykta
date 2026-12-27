@@ -1,0 +1,363 @@
+// @ts-nocheck
+/* Configure a Meshtastic radio directly from the browser (Bluetooth/USB), like the official apps do:
+ * admin messages sent to the locally connected node.
+ *
+ * Meshtastic replaces a whole settings section (e.g. all of "LoRa") when you send it. To avoid wiping fields we
+ * don't touch, we append our fields after the radio's current section bytes: in protobuf the last value wins. */
+import { PBW, F, pbDecode, b64encode, b64decode, channelSettings, loraSettings, randId, toRadio } from "./protocol.js";
+
+export const ROLE = { CLIENT: 0, CLIENT_MUTE: 1, ROUTER: 2, TRACKER: 5, ROUTER_LATE: 11 };
+/** Tracker profiles. GPS on-time is the biggest battery cost after the radio listening, so the profiles differ mostly in
+ * how long the GPS may sleep between fixes (gps_update_interval). All keep the LoRa radio listening, so the tracker
+ * still relays for others and stays reachable. Standing still, they report at most every 10 minutes: under the
+ * 15 minutes after which the app warns that a tracker has gone silent. */
+export const TRACKER_PROFILES = {
+  // ~1 position/min while moving
+  battery: { role: 5, intervalSecs: 600, minDistance: 50, minIntervalSecs: 60, gpsUpdateSecs: 120 },
+  // ~every 5 min while moving; the GPS sleeps between fixes. Aims for several days on a card-sized tracker.
+  longlife: { role: 5, intervalSecs: 600, minDistance: 100, minIntervalSecs: 240, gpsUpdateSecs: 300 },
+  // every 30 s while moving, messages and "where are you?" (CLIENT role)
+  twoway: { role: 0, intervalSecs: 300, minDistance: 25, minIntervalSecs: 30, gpsUpdateSecs: 30 },
+  // only while searching (lost pet, missing bike): GPS always on, reports every minute even when still. Hours, not days.
+  search: { role: 5, intervalSecs: 60, minDistance: 10, minIntervalSecs: 30, gpsUpdateSecs: 10 },
+};
+const CFG = { device: 1, position: 2, network: 4, lora: 6, bluetooth: 7, security: 8 };   // Config oneof fields
+const CONFIG_TYPE = { device: 0, position: 1 };                   // AdminMessage.ConfigType (get_config_request)
+const MOD = { mqtt: 1 };                                          // ModuleConfig oneof fields
+const CHANNEL_ROLE = { DISABLED: 0, PRIMARY: 1, SECONDARY: 2 };
+const ADMIN_APP = 6;
+
+const concat = (a, b) => { const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---- AdminMessage builders (admin.proto)
+export const admin = {
+  begin: () => new PBW().varint(64, 1).done(),                  // begin_edit_settings
+  commit: () => new PBW().varint(65, 1).done(),                 // commit_edit_settings (saves, reboots if needed)
+  setOwner: (long, short) => new PBW().msg(32, new PBW().string(2, long).string(3, short)).done(),
+  setChannel: (index, role, settings) => new PBW().msg(33, new PBW().varint(1, index).bytes(2, settings).varint(3, role)).done(),
+  setConfig: (field, bytes) => new PBW().msg(34, new PBW().bytes(field, bytes)).done(),
+  setModuleConfig: (field, bytes) => new PBW().msg(35, new PBW().bytes(field, bytes)).done(),
+  // set_fixed_position: a Position with latitude_i, longitude_i, altitude and location_source = LOC_MANUAL
+  getConfig: (type) => new PBW().varint(5, type).done(),         // get_config_request
+  setFixedPosition: ({ lat, lon, alt = 0 }) => new PBW().msg(41, new PBW()
+    .sfixed32(1, Math.round(lat * 1e7)).sfixed32(2, Math.round(lon * 1e7)).varint(3, Math.max(0, Math.round(alt))).varint(5, 1)).done(),
+};
+
+/** Wrap an AdminMessage in a ToRadio packet addressed to the connected node itself. */
+export function adminToRadio(myNum, adminBytes) {
+  return new PBW().msg(1, new PBW()
+    .fixed32(2, myNum)
+    .msg(4, new PBW().varint(1, ADMIN_APP).bytes(2, adminBytes))
+    .fixed32(6, randId())).done();
+}
+
+// ---- the settings we change, per section
+const patch = {
+  device: ({ role }) => new PBW().varint(1, role).done(),
+  trackerPosition: ({ intervalSecs = 120, minDistance = 25, minIntervalSecs = 30, gpsUpdateSecs = 30 }) => new PBW()
+    .varint(1, intervalSecs)          // position_broadcast_secs (max interval while standing still)
+    .varint(2, 1)                     // position_broadcast_smart_enabled
+    .varint(3, 0)                     // fixed_position off
+    .varint(5, gpsUpdateSecs)         // gps_update_interval
+    .varint(10, minDistance)          // broadcast_smart_minimum_distance (m)
+    .varint(11, minIntervalSecs)      // broadcast_smart_minimum_interval_secs
+    .varint(13, 1)                    // gps_mode = ENABLED
+    .varint(7, 811)                   // position_flags: altitude, DOP, satellites, heading and GPS speed (for walking/cycling)
+    .done(),
+  // A gateway stands still: it reports where it was placed instead of using a GPS (often missing, or without a fix
+  // indoors), and says so only once an hour.
+  gatewayPosition: () => new PBW()
+    .varint(1, 3600)                  // position_broadcast_secs
+    .varint(2, 0)                     // position_broadcast_smart_enabled off
+    .varint(3, 1)                     // fixed_position
+    .varint(13, 0)                    // gps_mode = DISABLED (a GPS, if any, would only overwrite the fixed position)
+    .done(),
+  /** Security section with exactly these admin keys (max 3): the radios allowed to change this one over the mesh.
+   * admin_key is a repeated field, so appending would add to the radio's list (and overflow it): drop the old ones. */
+  adminKeys: (current, keys) => {
+    const w = new PBW();
+    for (const k of keys.slice(0, 3)) w.bytes(3, k);
+    return concat(stripField(current, 3), w.done());
+  },
+  // Pairing needs the family's own PIN instead of the well-known default (123456). "enabled" is left alone: ESP32
+  // gateways switch Bluetooth off while WiFi is on.
+  bluetoothPin: (pin) => new PBW()
+    .varint(2, 1)                     // mode = FIXED_PIN
+    .varint(3, pin)                   // fixed_pin
+    .done(),
+  wifi: ({ ssid, password }) => new PBW().varint(1, 1).string(3, ssid).string(4, password).done(),
+  mqtt: ({ address, username, password, root, tls }) => new PBW()
+    .varint(1, 1)                     // enabled
+    .string(2, address)
+    .string(3, username || "")
+    .string(4, password || "")
+    .varint(5, 1)                     // encryption_enabled: only ciphertext reaches the broker
+    .varint(6, 0)                     // json_enabled off (JSON is always plaintext)
+    .varint(7, tls ? 1 : 0)
+    .string(8, root)
+    .varint(9, 0)                     // proxy_to_client_enabled off: the gateway uses its own WiFi
+    .varint(10, 0)                    // map_reporting_enabled off: don't publish our location to public maps
+    .done(),
+};
+
+/** Remove every occurrence of one field from protobuf bytes, keeping the rest as it is. */
+function stripField(bytes, field) {
+  const out = [];
+  let p = 0;
+  const varint = () => { let n = 0n, s = 0n, b; do { b = bytes[p++]; n |= BigInt(b & 0x7f) << s; s += 7n; } while (b & 0x80); return n; };
+  while (p < bytes.length) {
+    const start = p, key = varint(), wt = Number(key & 7n);
+    if (wt === 0) varint();
+    else if (wt === 1) p += 8;
+    else if (wt === 2) { const l = Number(varint()); p += l; }
+    else if (wt === 5) p += 4;
+    else throw new Error("Unexpected settings format");
+    if (Number(key >> 3n) !== field) out.push(...bytes.subarray(start, p));
+  }
+  return new Uint8Array(out);
+}
+
+/** The family's Bluetooth PIN: 6 digits derived from the family channel key, so every device with the key knows it
+ * (nothing to store or sync) and nobody without it can guess it. Changes if the channel key ever changes. */
+export async function familyPin(psk) {
+  const label = new TextEncoder().encode("lykta-ble-pin:");
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", concat(label, psk)));
+  return 100000 + ((((h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3]) >>> 0) % 900000);
+}
+
+/** The connected radio's own public key (base64), or null on firmware without public-key security (before 2.5). */
+export function ownPublicKey(conn) {
+  const sec = conn.config?.[CFG.security];
+  const pk = sec && F.bytes(pbDecode(sec), 1);
+  return pk && pk.length === 32 ? b64encode(pk) : null;
+}
+
+/** Longest values Meshtastic can store for MQTT (bytes). A radio drops the whole MQTT section if one is longer. */
+const MQTT_MAX = { address: 63, username: 63, password: 31, root: 31 };
+function checkMqttLimits(mqtt) {
+  const size = (s) => new TextEncoder().encode(s || "").length;
+  if (size(mqtt.password) > MQTT_MAX.password)
+    throw new Error("The server password is too long for Meshtastic radios (max 31 characters).");
+  if (Object.keys(MQTT_MAX).some((k) => size(mqtt[k]) > MQTT_MAX[k]))
+    throw new Error("The server settings are too long for Meshtastic radios.");
+}
+
+/**
+ * Build the list of admin steps for one radio.
+ * kind: "tracker" | "gateway" | "radio" (a parent's handheld: channel + radio settings only)
+ * fixedPosition: { lat, lon } for a gateway placed by hand (no GPS); null leaves its position settings alone.
+ */
+export async function planFor(conn, { kind, family, name, shortName, profile = "battery", adminKeys = [], mqtt, wifi, fixedPosition }) {
+  const cur = (field) => conn.config[field] || new Uint8Array();
+  const curMod = (field) => conn.moduleConfig[field] || new Uint8Array();
+  const steps = [];
+  if (kind === "gateway" && mqtt) checkMqttLimits(mqtt);
+  if (name) steps.push(["Name", admin.setOwner(name, (shortName || name).slice(0, 4).toUpperCase())]);
+  // The gateway also passes requests from the family's devices (via the broker) down to the radios: "where are you?".
+  steps.push(["Family channel", admin.setChannel(0, CHANNEL_ROLE.PRIMARY, channelSettings({ ...family, downlink: kind === "gateway" }))]);
+  steps.push(["Radio region and speed", admin.setConfig(CFG.lora, concat(cur(CFG.lora), loraSettings(family)))]);
+  if (family?.psk && conn.config[CFG.bluetooth])
+    steps.push(["Bluetooth PIN", admin.setConfig(CFG.bluetooth, concat(cur(CFG.bluetooth), patch.bluetoothPin(await familyPin(family.psk))))]);
+  if (kind === "tracker") {
+    const p = TRACKER_PROFILES[profile] ?? TRACKER_PROFILES.battery;
+    steps.push(["Role", admin.setConfig(CFG.device, concat(cur(CFG.device), patch.device({ role: p.role })))]);
+    steps.push(["Position reporting", admin.setConfig(CFG.position, concat(cur(CFG.position), patch.trackerPosition(p)))]);
+    // Let the family's own radios change it later over the mesh (remote admin, public-key signed).
+    const keys = adminKeys.map((k) => b64decode(k)).filter((k) => k.length === 32);
+    if (keys.length && conn.config[CFG.security])
+      steps.push(["Parent radios may change settings", admin.setConfig(CFG.security, patch.adminKeys(cur(CFG.security), keys))]);
+  }
+  if (kind === "gateway") {
+    steps.push(["Role", admin.setConfig(CFG.device, concat(cur(CFG.device), patch.device({ role: ROLE.CLIENT })))]);
+    if (wifi?.ssid) steps.push(["WiFi", admin.setConfig(CFG.network, concat(cur(CFG.network), patch.wifi(wifi)))]);
+    steps.push(["MQTT uplink", admin.setModuleConfig(MOD.mqtt, concat(curMod(MOD.mqtt), patch.mqtt(mqtt)))]);
+    // Gateways without GPS: their location is set by hand, so they still show on the family's map.
+    if (fixedPosition) {
+      steps.push(["Gateway location", admin.setConfig(CFG.position, concat(cur(CFG.position), patch.gatewayPosition()))]);
+      steps.push(["Gateway location", admin.setFixedPosition(fixedPosition)]);
+    }
+  }
+  return steps;
+}
+
+/* Settings that must be right for a radio to work at all: compared with what the radio reports back. Other fields are
+ * left out, because firmware may adjust them (e.g. the GPS mode on a radio without GPS). */
+const MUST_MATCH = {
+  config: { [CFG.device]: [1], [CFG.network]: [1, 3, 4], [CFG.lora]: [1, 2, 7, 104] },   // role; WiFi on, name, password; preset, region, ignore_mqtt
+  moduleConfig: { [MOD.mqtt]: [1, 2, 3, 4, 5, 8] },                                  // on, server, login, encryption, topic
+};
+/** Last value of a field as a comparable string; missing equals zero/empty, as in protobuf. */
+function lastValue(msg, field) {
+  const v = msg[field]?.at(-1)?.v;
+  if (v == null) return "";
+  return typeof v === "bigint" ? (v === 0n ? "" : String(v)) : b64encode(v);
+}
+/** True if the radio's reported settings contain what this step wrote (or the step isn't one we check). */
+function stepStored(conn, [, bytes]) {
+  const m = pbDecode(bytes);
+  for (const [tag, kind] of [[34, "config"], [35, "moduleConfig"]]) {
+    const section = F.msg(m, tag);
+    if (!section) continue;
+    const field = Object.keys(section)[0], wanted = pbDecode(section[field][0].v);
+    const now = pbDecode(conn[kind][field] || new Uint8Array());
+    return (MUST_MATCH[kind][field] || []).every((f) => lastValue(wanted, f) === lastValue(now, f));
+  }
+  const ch = F.msg(m, 33);
+  if (ch) {
+    const index = F.u32(ch, 1) || 0, wanted = F.msg(ch, 2);
+    const seen = conn.channelsSeen.filter((c) => c.index === index).at(-1);
+    const now = pbDecode(seen?.settings || new Uint8Array());
+    return [2, 3].every((f) => lastValue(wanted, f) === lastValue(now, f)); // key and name
+  }
+  return true;
+}
+
+/** Ask the radio for all its settings again. Usually answered after everything sent before, but not always (see applyPlan). */
+function readBack(conn, timeoutMs = 25000) {
+  return new Promise((res, rej) => {
+    const done = (err) => { clearTimeout(t); conn.removeEventListener("status", on); err ? rej(err) : res(); };
+    const on = (e) => {
+      if (e.detail.status === "connected") done();
+      else if (e.detail.status === "error" || e.detail.status === "reconnecting") done(new Error("The radio stopped answering before the settings were saved. Try again."));
+    };
+    const t = setTimeout(() => done(new Error("The radio stopped answering before the settings were saved. Try again.")), timeoutMs);
+    conn.addEventListener("status", on);
+    conn.write(toRadio.wantConfig((Math.random() * 1e9) >>> 0)).catch(done);
+  });
+}
+
+/** Send the steps inside one settings transaction, check that the radio took them, then save. The radio restarts
+ * after the commit. Throws if a setting didn't stick (radios drop invalid or lost messages without a word). */
+export async function applyPlan(conn, steps, onProgress = () => {}) {
+  if (conn.myNum == null) throw new Error("Radio hasn't identified itself yet");
+  const send = (bytes) => conn.write(adminToRadio(conn.myNum, bytes));
+  await send(admin.begin());
+  await sleep(400);
+  for (let i = 0; i < steps.length; i++) {
+    onProgress(steps[i][0], i, steps.length);
+    await send(steps[i][1]);
+    await sleep(600);  // radios process admin messages one at a time; don't flood the BLE link
+  }
+  onProgress("Checking the settings", steps.length, steps.length);
+  await readBack(conn);
+  let missing = steps.filter((s) => !stepStored(conn, s));
+  // Send what's missing again, a few times: firmware switches ignore_mqtt back on when the region is first chosen, a
+  // message can get lost, and a radio that is busy looking for its server may answer before it has taken the last one.
+  for (let round = 0; missing.length && round < 3; round++) {
+    for (const s of missing) { await send(s[1]); await sleep(800); }
+    await readBack(conn);
+    missing = steps.filter((s) => !stepStored(conn, s));
+  }
+  onProgress("Saving and restarting", steps.length, steps.length);
+  await send(admin.commit());  // also after a failure: it closes the transaction
+  await sleep(3000);
+  if (missing.length) {
+    console.warn("Settings the radio didn't accept:", missing.map((s) => s[0]).join(", "));
+    throw new Error("The radio didn't accept all the settings. Try again, or update its firmware.");
+  }
+}
+
+// ---------------------------------------------------------------- remote administration over the mesh
+/* Changing a tracker's settings without holding it: the app talks to a radio it is connected to (Bluetooth/USB),
+ * which sends admin messages to the tracker as public-key encrypted direct messages. The tracker only accepts them
+ * from radios whose public key it lists as an admin key (written at setup, see planFor), and only with a session
+ * passkey it handed out in the last 5 minutes, so the first request is a read that returns one.
+ *
+ * Not (yet) through the home gateway: that would need the browser to sign as its own virtual node (X25519 key kept on
+ * the parent's device, so the server still couldn't forge commands), MQTT downlink on the gateway, and firmware that
+ * accepts admin messages arriving over MQTT, which is unverified. */
+
+const ROUTING_ERROR = { 1: "NO_ROUTE", 2: "GOT_NAK", 3: "TIMEOUT", 5: "MAX_RETRANSMIT", 6: "NO_CHANNEL", 8: "NO_RESPONSE",
+  9: "DUTY_CYCLE_LIMIT", 32: "BAD_REQUEST", 33: "NOT_AUTHORIZED", 34: "PKI_FAILED", 35: "PKI_UNKNOWN_PUBKEY",
+  36: "ADMIN_BAD_SESSION_KEY", 37: "ADMIN_PUBLIC_KEY_UNAUTHORIZED", 38: "RATE_LIMIT_EXCEEDED" };
+
+/** Why a remote change failed, in words a parent can act on. */
+export class RemoteError extends Error {
+  constructor(code) {
+    super({
+      NOT_AUTHORIZED: "The tracker doesn't accept changes from this radio.",
+      ADMIN_PUBLIC_KEY_UNAUTHORIZED: "The tracker doesn't accept changes from this radio.",
+      PKI_UNKNOWN_PUBKEY: "Your radio hasn't heard this tracker's key yet. Wait until it has heard the tracker, then try again.",
+      PKI_FAILED: "Your radio hasn't heard this tracker's key yet. Wait until it has heard the tracker, then try again.",
+      ADMIN_BAD_SESSION_KEY: "The tracker's answer expired. Try again.",
+      DUTY_CYCLE_LIMIT: "Your radio has used up its allowed airtime for now. Try again in a while.",
+      RATE_LIMIT_EXCEEDED: "Your radio has used up its allowed airtime for now. Try again in a while.",
+    }[code] || "The tracker didn't answer. It may be out of range of your radio, or switched off.");
+    this.code = code;
+  }
+}
+
+/** One admin message to another node, as a ToRadio packet: PKI-encrypted DM, with a receipt requested. */
+function remoteAdminPacket(to, adminBytes, { publicKey, wantResponse = false } = {}) {
+  const id = randId();
+  const data = new PBW().varint(1, ADMIN_APP).bytes(2, adminBytes);
+  if (wantResponse) data.varint(3, 1);
+  const mp = new PBW().fixed32(2, to).varint(3, 0).msg(4, data).fixed32(6, id).varint(10, 1); // want_ack
+  if (publicKey) mp.bytes(16, publicKey);  // the tracker's key, in case our radio hasn't stored it yet
+  mp.varint(17, 1);                        // pki_encrypted: never fall back to the shared channel key
+  return { id, bytes: new PBW().msg(1, mp).done() };
+}
+
+/** Send one admin message and wait for its answer: the admin reply (wantResponse) or the tracker's receipt. */
+function exchange(conn, to, adminBytes, { publicKey, wantResponse, timeoutMs = 60000 }) {
+  const { id, bytes } = remoteAdminPacket(to, adminBytes, { publicKey, wantResponse });
+  return new Promise((resolve, reject) => {
+    const done = (fn, v) => { clearTimeout(timer); conn.removeEventListener("packet", onPacket); fn(v); };
+    const timer = setTimeout(() => done(reject, new RemoteError("TIMEOUT")), timeoutMs);
+    const onPacket = (e) => {
+      const p = e.detail;
+      if (p.request_id !== id) return;
+      if (p.type === "routing") {
+        if (p.data.error) return done(reject, new RemoteError(ROUTING_ERROR[p.data.error] || "NO_RESPONSE"));
+        // Only the tracker's own receipt counts: our radio also reports "sent into the mesh".
+        if (!wantResponse && p.num === to) done(resolve, null);
+      } else if (p.type === "admin" && p.num === to && wantResponse) {
+        done(resolve, pbDecode(p.data.payload));
+      }
+    };
+    conn.addEventListener("packet", onPacket);
+    conn.write(bytes).catch((err) => done(reject, err));
+  });
+}
+
+/**
+ * Switch a tracker to another profile over the mesh, through the radio `conn` is connected to.
+ * target: { num, publicKey? (base64) }. Resolves once the tracker has confirmed the change; it then restarts.
+ */
+export async function remoteSetProfile(conn, target, profileId, onProgress = () => {}) {
+  const p = TRACKER_PROFILES[profileId];
+  if (!p) throw new Error("Unknown profile");
+  const to = target.num >>> 0;
+  const publicKey = target.publicKey ? b64decode(target.publicKey) : undefined;
+  const ask = async (type) => {
+    // One retry: a single LoRa packet is easily lost.
+    for (let attempt = 0; ; attempt++) {
+      try { return await exchange(conn, to, admin.getConfig(type), { publicKey, wantResponse: true }); }
+      catch (e) { if (attempt || e.code !== "TIMEOUT") throw e; }
+    }
+  };
+  onProgress("Asking the tracker for its settings", 0, 5);
+  const devReply = await ask(CONFIG_TYPE.device);
+  onProgress("Asking the tracker for its settings", 1, 5);
+  const posReply = await ask(CONFIG_TYPE.position);
+  const passkey = F.bytes(posReply, 101) || F.bytes(devReply, 101);
+  const section = (reply, field) => { const c = F.bytes(reply, 6); return (c && F.bytes(pbDecode(c), field)) || new Uint8Array(); };
+  const device = section(devReply, CFG.device), position = section(posReply, CFG.position);
+  if (!passkey) throw new RemoteError("NOT_AUTHORIZED");
+  const withKey = (adminBytes) => concat(adminBytes, new PBW().bytes(101, passkey).done());
+  const send = (adminBytes, timeoutMs) => exchange(conn, to, withKey(adminBytes), { publicKey, timeoutMs });
+
+  const currentRole = F.u32(pbDecode(device), 1) ?? 0;
+  onProgress("Sending the new settings", 2, 5);
+  await send(admin.begin());
+  await send(admin.setConfig(CFG.position, concat(position, patch.trackerPosition(p))));
+  if (currentRole !== p.role) {
+    onProgress("Sending the new settings", 3, 5);
+    await send(admin.setConfig(CFG.device, concat(device, patch.device({ role: p.role }))));
+  }
+  onProgress("Saving and restarting", 4, 5);
+  // The tracker saves and restarts on commit, so its receipt can get lost: everything before it was confirmed.
+  try { await send(admin.commit(), 30000); return { confirmed: true }; }
+  catch (e) { if (e.code === "TIMEOUT") return { confirmed: false }; throw e; }
+}

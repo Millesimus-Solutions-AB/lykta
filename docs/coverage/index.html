@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Majorna radio coverage</title>
+<meta name="claude:search" content="An interactive 3D map that simulates LoRa radio coverage for Meshtastic trackers in a hilly city district built mostly of stone and concrete. Place gateways and relay nodes in windows or on roofs, change radio settings and wall losses, and see which streets and buildings a tracker can be heard from. Like a radio planning or RF propagation tool, drawn as a weather-chart style heat map over 3D buildings.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a radio planning tool, exact and calm
+   IDEA a weather chart for radio: a heat field of signal laid over the district, read like isobars
+   PICTURE the 3D district itself, buildings extruded on the terrain, coverage painted on the streets
+   COLOUR navy ground in both themes; scale teal #4fc1c6, yellow #f7e463, orange #f0883e; stone and ochre buildings
+   TYPE Red Hat Display 800 + Red Hat Text
+   LAYOUT laptop: map fills the left, a 340px control column on the right; phone: title, map, controls */
+:root{color-scheme:dark;--bg:#0b1433;--panel:#111c44;--edge:#26346b;--ink:#eef1fb;--soft:#a9b3d6;--good:#4fc1c6;--ok:#f7e463;--weak:#f0883e;--none:#5b6488;--accent:#ff5d4a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 350px;grid-template-rows:auto minmax(0,1fr);height:100%}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 24px;padding:14px max(2vw,16px) 12px;border-bottom:1px solid var(--edge)}
+h1{font:800 clamp(24px,2.6vw,34px)/1.05 "Red Hat Display",sans-serif;letter-spacing:-.02em;margin:0}
+.finding{color:var(--soft);font-size:16px;max-width:70ch}
+.finding b{color:var(--ink);font-weight:600}
+.view{position:relative;overflow:hidden;min-height:340px}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.legend{position:absolute;left:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:6px 14px;background:rgba(11,20,51,.86);border:1px solid var(--edge);border-radius:10px;padding:8px 12px;font-size:13px}
+.legend span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.legend i{width:14px;height:14px;border-radius:3px;display:inline-block}
+.readout{position:absolute;right:16px;top:16px;max-width:300px;background:rgba(11,20,51,.9);border:1px solid var(--edge);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.45}
+.readout:empty{display:none}
+.readout b{font-size:15px}
+.status{position:absolute;left:16px;top:16px;font-size:13px;color:var(--soft);background:rgba(11,20,51,.86);border-radius:8px;padding:5px 10px}
+.status:empty{display:none}
+.place{position:absolute;inset:auto 0 70px 0;margin:auto;width:max-content;max-width:90%;background:var(--accent);color:#fff;font-weight:600;border-radius:999px;padding:8px 16px;font-size:14px}
+.tag{position:absolute;transform:translate(-50%,-130%);background:#fff;color:#0b1433;font:600 12px "Red Hat Text",sans-serif;padding:2px 7px;border-radius:6px;white-space:nowrap;pointer-events:none}
+aside{border-left:1px solid var(--edge);background:var(--panel);overflow-y:auto;padding:16px 18px 28px}
+h2{font:700 17px/1.2 "Red Hat Display",sans-serif;margin:22px 0 10px}
+h2:first-child{margin-top:0}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{background:var(--bg);border:1px solid var(--edge);border-radius:10px;padding:8px 10px}
+.stat b{display:block;font:800 22px/1.1 "Red Hat Display",sans-serif;white-space:nowrap}
+.stat span{font-size:13px;color:var(--soft)}
+.scen{display:flex;flex-wrap:wrap;gap:6px}
+button,select{font:500 14px "Red Hat Text",sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--edge);border-radius:8px;min-height:40px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--good)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--ok);outline-offset:2px}
+button.on{background:var(--good);color:#0b1433;border-color:var(--good)}
+.node{background:var(--bg);border:1px solid var(--edge);border-radius:10px;padding:10px;margin-bottom:8px}
+.node .top{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.node .top b{font-weight:600}
+.node .row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+.node .warn{color:var(--weak);font-size:13px;margin-top:6px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-right:6px;background:var(--ink)}
+label.sl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;margin:10px 0;font-size:14px}
+label.sl output{font-variant-numeric:tabular-nums;color:var(--soft);white-space:nowrap}
+label.sl input{grid-column:1/-1;width:100%;accent-color:var(--good);height:24px}
+label.ck{display:flex;gap:8px;align-items:center;margin:10px 0;font-size:14px}
+label.ck input{width:18px;height:18px;accent-color:var(--good)}
+details{margin-top:18px;border-top:1px solid var(--edge);padding-top:12px;font-size:14px;color:var(--soft)}
+summary{cursor:pointer;color:var(--ink);font-weight:600;min-height:32px}
+details p{margin:8px 0}
+a{color:var(--good)}
+@media(max-width:820px){.app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 58svh auto;height:auto}aside{border-left:0;border-top:1px solid var(--edge);overflow:visible}html,body{height:auto}}
+@media(max-width:600px){.readout{left:16px;right:16px;top:auto;bottom:70px;max-width:none}.legend{font-size:12px;gap:4px 10px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <h1>Radio coverage in Majorna</h1>
+  <div class="finding" id="finding">Loading the district: 2,278 buildings and the terrain…</div>
+</header>
+<div class="view" id="view">
+  <div class="status" id="status">Loading…</div>
+  <div class="readout" id="readout"></div>
+  <div class="legend">
+    <span><i style="background:var(--good)"></i>Reliable</span>
+    <span><i style="background:var(--ok)"></i>Usually</span>
+    <span><i style="background:var(--weak)"></i>Now and then</span>
+    <span><i style="background:var(--none)"></i>Not heard</span>
+  </div>
+</div>
+<aside>
+  <h2>What a tracker at street level reaches</h2>
+  <div class="stats">
+    <div class="stat"><b id="sOut">–</b><span>of streets reliable</span></div>
+    <div class="stat"><b id="sIn">–</b><span>of indoors reliable</span></div>
+    <div class="stat"><b id="sHalf">–</b><span>half the streets reliable up to</span></div>
+  </div>
+  <h2>Try a setup</h2>
+  <div class="scen" id="scen">
+    <button data-s="window">Gateway in a window</button>
+    <button data-s="roof">Gateway on the roof</button>
+    <button data-s="neighbours">Roof + 2 neighbours</button>
+    <button data-s="hill">Roof + hilltop node</button>
+  </div>
+  <h2>Nodes</h2>
+  <div id="nodes"></div>
+  <button id="add">Add a node on the map</button>
+  <h2>Assumptions</h2>
+  <div class="scen" id="assume">
+    <button data-a="optimistic">Optimistic</button>
+    <button data-a="realistic" class="on">Realistic city</button>
+    <button data-a="pessimistic">Pessimistic</button>
+  </div>
+  <h2>Radio</h2>
+  <label class="sl">Preset <select id="preset">
+    <option value="-131.5">Long Fast (Lykta default)</option>
+    <option value="-134.5">Long Moderate</option>
+    <option value="-126.5">Medium Fast</option>
+    <option value="-121.5">Short Fast</option>
+  </select></label>
+  <label class="sl">Tracker transmit power <output id="oTx"></output><input id="tx" type="range" min="10" max="27" step="1" value="22"></label>
+  <label class="sl">Tracker antenna <output id="oTg"></output><input id="tg" type="range" min="-12" max="2" step="1" value="-5"></label>
+  <label class="sl">Body, pocket or bag <output id="oBody"></output><input id="body" type="range" min="0" max="15" step="1" value="10"></label>
+  <label class="sl">City radio noise <output id="oNz"></output><input id="nz" type="range" min="0" max="15" step="1" value="6"></label>
+  <label class="sl">Node antennas, window / roof <output id="oNg"></output><input id="ng" type="range" min="-3" max="6" step="1" value="0"></label>
+  <h2>Walls</h2>
+  <label class="sl">Stone and concrete, per wall <output id="oW0"></output><input id="w0" type="range" min="4" max="35" value="20"></label>
+  <label class="sl">Brick <output id="oW2"></output><input id="w2" type="range" min="2" max="30" value="14"></label>
+  <label class="sl">Wood <output id="oW1"></output><input id="w1" type="range" min="1" max="15" value="6"></label>
+  <label class="sl">Window by an indoor node <output id="oWin"></output><input id="win" type="range" min="1" max="30" value="15"></label>
+  <label class="sl">Inside a building, per metre <output id="oPm"></output><input id="pm" type="range" min="0" max="2" step="0.1" value="0.8"></label>
+  <label class="sl">Each further building in the way <output id="oCl"></output><input id="cl" type="range" min="0" max="6" step="0.5" value="3"></label>
+  <label class="ck"><input id="indoor" type="checkbox" checked>Colour buildings by indoor coverage</label>
+  <details>
+    <summary>How it is calculated</summary>
+    <p>For every 10 m square, a straight line is traced to each node. The signal can go through buildings (a loss for each exterior wall by material, plus a loss per metre inside) or over them (knife-edge diffraction over terrain and roofs, three edges, plus a little for each further building). Both paths are added as power, and free-space loss at 869.5 MHz is added on top.</p>
+    <p>Link budget, realistic city: tracker 22 dBm with a −5 dBi antenna and 10 dB lost to the body or bag, 6 dB of city radio noise on top of the radio's sensitivity, stock antennas on the nodes (0 dBi in a window, +3 dBi on a 2 m roof mast), 1 dB cable, 20 dB per stone wall, 15 dB for energy-saving window glass. The optimistic setting is what datasheets promise; the pessimistic one is a small tracker deep in a bag among thick walls. Margin above the radio's sensitivity: reliable 15 dB or more, usually 5–15, now and then 0–5. Signals vary by about ±8 dB as people move, which is why the margins are this wide.</p>
+    <p>Not modelled: reflections along streets (they help a little), trees, vehicles, and roofs of different shapes. Most building heights are estimated from floors or building type. Buildings without a material in OpenStreetMap are treated as stone or concrete. Majorna's landshövdingehus have stone ground floors and wooden upper floors, so treat the indoor colours as rough.</p>
+    <p>A relay only counts if it reaches the home gateway, directly or through other nodes. Data: buildings © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL); terrain from the Copernicus 90 m elevation model via Open-Meteo.</p>
+  </details>
+</aside>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const COL = { good: [0x4f, 0xc1, 0xc6], ok: [0xf7, 0xe4, 0x63], weak: [0xf0, 0x88, 0x3e], none: [0x3a, 0x43, 0x6b], land: [0x24, 0x2c, 0x52], water: [0x10, 0x2a, 0x5c] };
+const MATC = [0xbdb6aa, 0xc98f4a, 0xa8553c, 0x8fb3c9];
+const HOME = { x: 1187, y: 1540 }, HILL = { x: 2603, y: 1381 };
+const cls = (m) => (m >= 15 ? 'good' : m >= 5 ? 'ok' : m >= 0 ? 'weak' : 'none');
+const NAMES = { good: 'Reliable', ok: 'Usually heard', weak: 'Heard now and then', none: 'Not heard' };
+let T, B, info, nodes = [], result = null, placing = -1, runId = 0;
+
+const scenarios = {
+  window: () => [{ name: 'Home gateway', ...HOME, mount: 'window', h: 5 }],
+  roof: () => [{ name: 'Home gateway', ...HOME, mount: 'roof', h: 5 }],
+  neighbours: () => [{ name: 'Home gateway', ...HOME, mount: 'roof', h: 5 }, { name: 'Neighbour east', x: 1605, y: 1330, mount: 'roof', h: 5 }, { name: 'Neighbour south', x: 1586, y: 941, mount: 'roof', h: 5 }],
+  hill: () => [{ name: 'Home gateway', ...HOME, mount: 'roof', h: 5 }, { name: 'Hilltop node', ...HILL, mount: 'roof', h: 5 }],
+};
+
+// ---------- 3D scene
+const view = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.setClearColor(0x0b1433);
+view.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x0b1433, 2600, 6000);
+const camera = new THREE.PerspectiveCamera(42, 1, 5, 12000);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.maxPolarAngle = 1.35; controls.minDistance = 120; controls.maxDistance = 4500; controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x1a2140, 0.75));
+const sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(-1500, 2200, 900); scene.add(sun);
+const ro = new ResizeObserver(() => { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); });
+ro.observe(view);
+
+let terrainMesh, bldMesh, bldRanges = [], tex, texCtx, nodeGroup = new THREE.Group(), tags = [];
+scene.add(nodeGroup);
+const wx = (x) => x - B.W / 2, wz = (y) => -(y - B.H / 2);
+function ground(x, y) {
+  const { nx, ny, h } = T;
+  const fx = Math.min(nx - 1.0001, Math.max(0, (x / B.W) * (nx - 1))), fy = Math.min(ny - 1.0001, Math.max(0, (y / B.H) * (ny - 1)));
+  const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+  return (h[y0 * nx + x0] * (1 - tx) + h[y0 * nx + x0 + 1] * tx) * (1 - ty) + (h[(y0 + 1) * nx + x0] * (1 - tx) + h[(y0 + 1) * nx + x0 + 1] * tx) * ty;
+}
+
+function buildTerrain() {
+  const g = new THREE.PlaneGeometry(B.W, B.H, T.nx - 1, T.ny - 1);
+  g.rotateX(-Math.PI / 2);
+  const pos = g.attributes.position;
+  for (let r = 0; r < T.ny; r++) for (let i = 0; i < T.nx; i++) pos.setY(r * T.nx + i, T.h[(T.ny - 1 - r) * T.nx + i] - 0.6);
+  g.computeVertexNormals();
+  const c = document.createElement('canvas'); c.width = info.cx; c.height = info.cy;
+  texCtx = c.getContext('2d');
+  tex = new THREE.CanvasTexture(c); tex.magFilter = THREE.LinearFilter; tex.anisotropy = 4;
+  terrainMesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: tex }));
+  scene.add(terrainMesh);
+}
+
+function buildBuildings() {
+  const P = [], C = [];
+  const col = new THREE.Color();
+  B.b.forEach((b, id) => {
+    const pts = []; for (let k = 2; k < b.length; k += 2) pts.push(new THREE.Vector2(b[k] / 10, b[k + 1] / 10));
+    if (THREE.ShapeUtils.isClockWise(pts)) pts.reverse();
+    let gmin = Infinity, gsum = 0;
+    for (const p of pts) { const g = ground(p.x, p.y); gmin = Math.min(gmin, g); gsum += g; }
+    const base = gmin - 2, top = gsum / pts.length + b[0] / 10;
+    const start = P.length / 3;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], c = pts[(i + 1) % pts.length];
+      P.push(wx(a.x), base, wz(a.y), wx(c.x), base, wz(c.y), wx(c.x), top, wz(c.y), wx(a.x), base, wz(a.y), wx(c.x), top, wz(c.y), wx(a.x), top, wz(a.y));
+    }
+    const wallEnd = P.length / 3;
+    for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(pts, []))
+      for (const p of [pts[i], pts[k], pts[j]]) P.push(wx(p.x), top, wz(p.y));
+    col.setHex(MATC[b[1]]);
+    for (let v = start; v < P.length / 3; v++) C.push(col.r, col.g, col.b);
+    let cx = 0, cy = 0; for (const p of pts) { cx += p.x; cy += p.y; }
+    bldRanges.push({ start, wallEnd, end: P.length / 3, cx: cx / pts.length, cy: cy / pts.length, mat: b[1] });
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  g.computeVertexNormals();
+  bldMesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  scene.add(bldMesh);
+}
+
+function paint() {
+  if (!result) return;
+  const { cx, cy, kind } = info, img = texCtx.createImageData(cx, cy), d = img.data;
+  for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) {
+    const k = j * cx + i, o = ((cy - 1 - j) * cx + i) * 4, m = result.margin[k] / 10;
+    let c = COL[cls(m)];
+    if (kind[k] === 2 && m < 0) c = COL.water;
+    else if (kind[k] === 1) c = COL.land;
+    d[o] = c[0]; d[o + 1] = c[1]; d[o + 2] = c[2]; d[o + 3] = 255;
+  }
+  texCtx.putImageData(img, 0, 0); tex.needsUpdate = true;
+  const ca = bldMesh.geometry.attributes.color, col = new THREE.Color(), shade = new THREE.Color();
+  const indoor = $('indoor').checked;
+  for (const r of bldRanges) {
+    if (indoor) { const k = cls(marginAt(r.cx, r.cy)), c = k === 'none' ? [0x76, 0x7e, 0xa6] : COL[k]; col.setRGB(c[0] / 255, c[1] / 255, c[2] / 255); } else col.setHex(MATC[r.mat]);
+    shade.copy(col).multiplyScalar(indoor ? 0.62 : 0.85);
+    for (let v = r.start; v < r.end; v++) { const c = v < r.wallEnd ? shade : col; ca.setXYZ(v, c.r, c.g, c.b); }
+  }
+  ca.needsUpdate = true;
+}
+const cellAt = (x, y) => Math.min(info.cy - 1, Math.max(0, Math.floor(y / info.cell))) * info.cx + Math.min(info.cx - 1, Math.max(0, Math.floor(x / info.cell)));
+const marginAt = (x, y) => (result ? result.margin[cellAt(x, y)] / 10 : -99);
+
+function drawNodes() {
+  nodeGroup.clear(); tags.forEach((t) => t.remove()); tags = [];
+  nodes.forEach((n, i) => {
+    const g = result?.geo?.[i], gz = ground(n.x, n.y), z = g ? g.z : gz + (n.mount === 'roof' ? 14 : n.h);
+    const live = !result || result.ok[i];
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, z - gz + 4, 8), new THREE.MeshBasicMaterial({ color: live ? 0xffffff : 0xff5d4a }));
+    pole.position.set(wx(n.x), (z + gz - 4) / 2 + 2, wz(n.y));
+    const head = new THREE.Mesh(new THREE.SphereGeometry(7, 16, 12), new THREE.MeshBasicMaterial({ color: live ? 0xffffff : 0xff5d4a }));
+    head.position.set(wx(n.x), z + 4, wz(n.y));
+    nodeGroup.add(pole, head);
+    const t = document.createElement('div'); t.className = 'tag'; t.textContent = n.name; view.append(t);
+    tags.push(Object.assign(t, { p: new THREE.Vector3(wx(n.x), z + 16, wz(n.y)) }));
+  });
+}
+
+function loop() {
+  requestAnimationFrame(loop);
+  controls.update(); renderer.render(scene, camera);
+  const w = view.clientWidth, h = view.clientHeight, v = new THREE.Vector3();
+  for (const t of tags) { v.copy(t.p).project(camera); t.style.display = v.z < 1 ? '' : 'none'; t.style.left = `${(v.x + 1) * w / 2}px`; t.style.top = `${(1 - v.y) * h / 2}px`; }
+}
+
+// ---------- picking
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+function pick(ev) {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects([bldMesh, terrainMesh])[0];
+  if (!hit) return null;
+  let b = null;
+  if (hit.object === bldMesh) { const v = hit.faceIndex * 3; b = bldRanges.find((r) => v >= r.start && v < r.end); }
+  return { x: hit.point.x + B.W / 2, y: -hit.point.z + B.H / 2, b };
+}
+function readout(p) {
+  if (!p || !result) { $('readout').textContent = ''; return; }
+  const m = marginAt(p.x, p.y), bi = result.best[cellAt(p.x, p.y)], n = nodes[bi];
+  const where = p.b ? `Inside a ${['stone or concrete', 'wooden', 'brick', 'glass'][p.b.mat]} building` : info.kind[cellAt(p.x, p.y)] === 2 ? 'On the water' : 'Outdoors, at street level';
+  const dist = n ? Math.round(Math.hypot(p.x - n.x, p.y - n.y)) : null;
+  $('readout').innerHTML = `<b>${NAMES[cls(m)]}</b><br>${esc(where)}<br>` + (n ? `${m >= -50 ? `Signal margin ${m.toFixed(0)} dB` : 'Far below the radio\'s sensitivity'} · via ${esc(n.name)}, ${dist >= 1000 ? (dist / 1000).toFixed(1) + ' km' : dist + ' m'} away` : 'No node reaches here');
+}
+let down = null, hoverT = 0;
+renderer.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  const p = pick(e); if (!p) return;
+  if (placing >= 0) {
+    if (placing === nodes.length) nodes.push({ name: `Node ${nodes.length + 1}`, x: p.x, y: p.y, mount: 'roof', h: 5 });
+    else Object.assign(nodes[placing], { x: p.x, y: p.y });
+    placing = -1; $('view').querySelector('.place')?.remove(); renderNodes(); recompute(); return;
+  }
+  readout(p);
+});
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse' || e.buttons || performance.now() - hoverT < 60) return;
+  hoverT = performance.now(); readout(pick(e));
+});
+function startPlacing(i) {
+  placing = i; view.querySelector('.place')?.remove();
+  const d = document.createElement('div'); d.className = 'place';
+  d.textContent = i === nodes.length ? 'Click the map where the new node goes' : `Click the map to move ${nodes[i].name}`;
+  view.append(d);
+}
+
+// ---------- controls
+function renderNodes() {
+  $('nodes').innerHTML = nodes.map((n, i) => `<div class="node">
+    <div class="top"><b><span class="dot"></span>${esc(n.name)}</b>${i ? `<button data-rm="${i}" aria-label="Remove ${esc(n.name)}">Remove</button>` : ''}</div>
+    <div class="row"><select data-mount="${i}" aria-label="Where ${esc(n.name)} is mounted">
+      <option value="window"${n.mount === 'window' ? ' selected' : ''}>Indoors by a window</option>
+      <option value="roof"${n.mount === 'roof' ? ' selected' : ''}>On the roof, 2 m mast</option></select>
+      <button data-mv="${i}">Move</button></div>
+    ${n.mount === 'window' ? `<label class="sl">Window height above the street <output>${n.h} m</output><input data-h="${i}" type="range" min="1" max="20" value="${n.h}"></label>` : ''}
+    ${result && !result.ok[i] ? `<div class="warn">Can't reach the home gateway, so it relays nothing.</div>` : ''}
+  </div>`).join('');
+}
+$('nodes').addEventListener('click', (e) => {
+  const t = e.target;
+  if (t.dataset.rm) { nodes.splice(+t.dataset.rm, 1); renderNodes(); recompute(); }
+  if (t.dataset.mv) startPlacing(+t.dataset.mv);
+});
+$('nodes').addEventListener('change', (e) => { const t = e.target; if (t.dataset.mount) { nodes[+t.dataset.mount].mount = t.value; renderNodes(); recompute(); } });
+$('nodes').addEventListener('input', (e) => { const t = e.target; if (t.dataset.h) { nodes[+t.dataset.h].h = +t.value; t.previousElementSibling.textContent = `${t.value} m`; recompute(); } });
+$('add').addEventListener('click', () => startPlacing(nodes.length));
+$('scen').addEventListener('click', (e) => { const s = e.target.dataset.s; if (!s) return; nodes = scenarios[s](); for (const b of $('scen').children) b.classList.toggle('on', b === e.target); renderNodes(); recompute(); });
+const sliders = { tx: ['oTx', ' dBm'], tg: ['oTg', ' dBi'], body: ['oBody', ' dB'], nz: ['oNz', ' dB'], ng: ['oNg', ' dBi (+3 on roof)'], w0: ['oW0', ' dB'], w1: ['oW1', ' dB'], w2: ['oW2', ' dB'], win: ['oWin', ' dB'], pm: ['oPm', ' dB'], cl: ['oCl', ' dB'] };
+for (const [id, [o, u]] of Object.entries(sliders)) { const f = () => ($(o).textContent = $(id).value + u); f(); $(id).addEventListener('input', () => { f(); recompute(); }); }
+$('preset').addEventListener('change', recompute);
+const ASSUME = {
+  optimistic: { tg: -2, body: 6, nz: 0, ng: 2, w0: 15, w2: 10, w1: 5, win: 6, pm: 0.6, cl: 1.5 },
+  realistic: { tg: -5, body: 10, nz: 6, ng: 0, w0: 20, w2: 14, w1: 6, win: 15, pm: 0.8, cl: 3 },
+  pessimistic: { tg: -8, body: 12, nz: 10, ng: 0, w0: 25, w2: 18, w1: 8, win: 25, pm: 1, cl: 4 },
+};
+$('assume').addEventListener('click', (e) => {
+  const a = ASSUME[e.target.dataset.a]; if (!a) return;
+  for (const [id, v] of Object.entries(a)) { $(id).value = v; $(id).dispatchEvent(new Event('input')); }
+  for (const b of $('assume').children) b.classList.toggle('on', b === e.target);
+});
+$('indoor').addEventListener('change', paint);
+
+function params() {
+  return { tx: +$('tx').value, trackerGain: +$('tg').value, body: +$('body').value, noise: +$('nz').value, roofGain: +$('ng').value + 3, windowGain: +$('ng').value, cable: 1, mast: 2,
+    window: +$('win').value, wall: [+$('w0').value, +$('w1').value, +$('w2').value, 6], perM: +$('pm').value, clutter: +$('cl').value,
+    sens: +$('preset').value, nodePower: 22, linkMargin: 5 };
+}
+
+// ---------- worker
+const worker = new Worker('model.js');
+let timer = 0;
+function recompute() {
+  clearTimeout(timer);
+  timer = setTimeout(() => { runId++; $('status').textContent = 'Calculating…'; worker.postMessage({ type: 'run', id: runId, params: params(), nodes: nodes.map(({ x, y, mount, h }) => ({ x, y, mount, h })) }); }, 200);
+}
+worker.onmessage = (e) => {
+  const m = e.data;
+  if (m.type === 'ready') { info = m; buildTerrain(); buildBuildings(); nodes = scenarios.window(); $('scen').children[0].classList.add('on'); renderNodes(); recompute(); loop(); }
+  if (m.type === 'progress' && m.id === runId) $('status').textContent = `Calculating… ${Math.round(m.f * 100)} %`;
+  if (m.type === 'result' && m.id === runId) { result = m; $('status').textContent = ''; paint(); drawNodes(); renderNodes(); stats(); }
+};
+worker.onerror = (e) => { $('status').textContent = `The model failed to load (${e.message || 'worker error'}).`; };
+
+function stats() {
+  const { cx, cy, kind } = info, g = nodes[0];
+  let out = 0, okOut = 0, inn = 0, okIn = 0;
+  const ring = new Array(40).fill(0).map(() => [0, 0]);
+  for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) {
+    const k = j * cx + i, m = result.margin[k] / 10;
+    if (kind[k] === 1) { inn++; if (m >= 15) okIn++; continue; }
+    if (kind[k] === 2) continue;
+    out++; if (m >= 15) okOut++;
+    const r = Math.floor(Math.hypot((i + 0.5) * info.cell - g.x, (j + 0.5) * info.cell - g.y) / 100);
+    if (r < 40) { ring[r][0]++; if (m >= 15) ring[r][1]++; }
+  }
+  let half = 0; while (half < 39 && ring[half][0] && ring[half][1] / ring[half][0] >= 0.5) half++;
+  const hm = half * 100;
+  $('sOut').textContent = `${Math.round((100 * okOut) / out)} %`;
+  $('sIn').textContent = `${Math.round((100 * okIn) / inn)} %`;
+  $('sHalf').textContent = hm >= 1000 ? `${(hm / 1000).toFixed(1)} km` : `${hm} m`;
+  const relays = result.ok.filter(Boolean).length - 1;
+  $('finding').innerHTML = `With ${nodes[0].mount === 'roof' ? 'the home gateway on the roof' : 'the home gateway indoors by a window'}${relays ? ` and ${relays} relay node${relays > 1 ? 's' : ''}` : ''}, a tracker at street level is <b>reliably heard on ${Math.round((100 * okOut) / out)} % of streets</b> in this 3 × 2.4 km area, and on most streets within <b>${hm >= 1000 ? (hm / 1000).toFixed(1) + ' km' : hm + ' m'}</b>. Click or hover anywhere for the signal there.`;
+}
+
+// ---------- load data
+(async () => {
+  const get = async (f) => { const r = await fetch(f); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.json(); };
+  try {
+    [T, B] = await Promise.all([get('terrain.json'), get('buildings.json')]);
+    $('status').textContent = 'Preparing the 3D district…';
+    const c = { x: wx(HOME.x), z: wz(HOME.y) };
+    camera.position.set(c.x - 900, 1150, c.z + 1500); controls.target.set(c.x, 20, c.z); controls.update();
+    worker.postMessage({ type: 'init', terrain: T, buildings: B });
+  } catch (err) { $('status').textContent = `Couldn't load the map data (${err.message}).`; }
+})();
+}
+</script>
+</body>
+</html>

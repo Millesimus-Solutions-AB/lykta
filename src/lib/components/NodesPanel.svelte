@@ -1,0 +1,149 @@
+<script lang="ts">
+	import { app } from '#lib/state.svelte.js';
+	import { t, tb } from '#lib/i18n.svelte.js';
+	import { ago } from '#lib/format.js';
+	import { PALETTE } from '#lib/mesh/tracker.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import * as Popover from '#lib/components/ui/popover/index.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Label } from '#lib/components/ui/label/index.js';
+	import Star from '@lucide/svelte/icons/star';
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import CircleArrowUp from '@lucide/svelte/icons/circle-arrow-up';
+	import BatteryMedium from '@lucide/svelte/icons/battery-medium';
+	import TrackerProfileDialog from './TrackerProfileDialog.svelte';
+	import { profileOf } from '#lib/profiles.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import { KINDS, KIND_LIST, kindOf } from '#lib/kinds.js';
+	import { isLykta } from '#lib/flash.js';
+	import { firmwareOf, latestFirmware, isOlder, shortVersion, FLASHER_URL } from '#lib/firmware.svelte.js';
+
+	let q = $state('');
+	let profileFor = $state<string | null>(null);
+	const profileNode = $derived(app.nodes.find((n) => n.id === profileFor) ?? null);
+	let profileOpen = $state(false);
+	const list = $derived(
+		app.nodes.filter((n) => !q || `${n.name} ${n.id} ${n.short_name ?? ''}`.toLowerCase().includes(q.toLowerCase()))
+	);
+	const edit = (id: string, patch: any) => app.tracker.edit(id, patch);
+	const latest = $derived(latestFirmware()?.latest ?? null);
+	const outdated = (id: string) => {
+		const fw = firmwareOf(id);
+		return !!(fw && latest && !isLykta(fw.version) && isOlder(fw.version, latest)); // Lykta's own is updated under Settings → Group
+	};
+	const outdatedCount = $derived(app.nodes.filter((n) => outdated(n.id)).length);
+</script>
+
+<div class="p-4 pb-2">
+	<p class="text-muted-foreground mb-3 text-sm">{t("Star a radio to track it: it gets a card, a trail, trips and alerts. Use the pencil to say what it's on (a person, a pet, a bike…).")}</p>
+	<Input placeholder={t('Search {n} nodes…', { n: app.nodes.length })} bind:value={q} />
+	{#if outdatedCount}
+		<div class="bg-muted/60 mt-3 flex gap-2.5 rounded-lg p-3 text-xs">
+			<CircleArrowUp class="text-primary mt-0.5 size-4 shrink-0" />
+			<div class="grid gap-1">
+				<p class="text-foreground font-medium">
+					{outdatedCount === 1
+						? t('Firmware {v} is out: 1 of your radios runs an older version', { v: latest })
+						: t('Firmware {v} is out: {n} of your radios run an older version', { v: latest, n: outdatedCount })}
+				</p>
+				<p class="text-muted-foreground">
+					{t('Plug the radio into a computer with USB and use the official')}
+					<a class="underline" href={FLASHER_URL} target="_blank" rel="noopener noreferrer">Meshtastic Web Flasher</a>
+					{@html tb('(Chrome or Edge). Choose **Update**, not a full erase, so your family settings stay. Afterwards, connect to it once in Lykta to record the new version.')}
+				</p>
+			</div>
+		</div>
+	{/if}
+</div>
+<ul class="divide-y">
+	{#each list as n (n.id)}
+		<li class="flex items-center gap-3 px-4 py-2.5">
+			<button
+				class="shrink-0 {n.tracked ? 'text-warning' : 'text-muted-foreground hover:text-foreground'}"
+				onclick={() => edit(n.id, { tracked: !n.tracked })}
+				aria-label={n.tracked ? t('Stop tracking') : t('Track')}
+			>
+				<Star class="size-5" fill={n.tracked ? 'currentColor' : 'none'} />
+			</button>
+			<button class="min-w-0 flex-1 text-left" onclick={() => n.lat != null && app.follow(n.id)}>
+				<div class="flex items-center gap-2">
+					{#if n.tracked && kindOf(n) !== 'person'}
+						{@const K = KINDS[kindOf(n)].icon}
+						<K class="size-3.5 shrink-0" style="color:{n.color}" />
+					{:else}
+						<span class="size-2.5 shrink-0 rounded-full" style="background:{n.color}"></span>
+					{/if}
+					<span class="truncate text-sm font-medium">{n.name}</span>
+				</div>
+				<div class="text-muted-foreground truncate text-xs">
+					{n.id} · {t('heard {ago}', { ago: ago(n.last_heard, app.now) })}{n.battery != null ? ` · ${n.battery > 100 ? 'USB' : n.battery + '%'}` : ''}{n.hops != null ? ` · ${n.hops === 1 ? t('1 hop') : t('{n} hops', { n: n.hops })}` : ''}{n.lat == null ? ` · ${t('no position')}` : ''}
+				</div>
+				{#if firmwareOf(n.id)}
+					{@const fw = firmwareOf(n.id)!}
+					<div class="text-muted-foreground flex items-center gap-1 truncate text-xs">
+						{t('Firmware {v}', { v: isLykta(fw.version) ? fw.version : shortVersion(fw.version) })}
+						{#if outdated(n.id)}<span class="text-primary inline-flex items-center gap-0.5 font-medium"><CircleArrowUp class="size-3" />{t('{v} available', { v: latest })}</span>
+						{:else if latest && !isLykta(fw.version)}<span>· {t('up to date')}</span>{/if}
+						<span>· {t('checked {ago}', { ago: ago(fw.seenAt / 1000, app.now) })}</span>
+					</div>
+				{/if}
+			</button>
+			<Popover.Root>
+				<Popover.Trigger>
+					{#snippet child({ props })}
+						<Button {...props} size="icon-sm" variant="ghost" aria-label={t('Edit')}><Pencil /></Button>
+					{/snippet}
+				</Popover.Trigger>
+				<Popover.Content class="grid max-h-[calc(var(--bits-floating-available-height)-8px)] w-72 gap-3 overflow-y-auto">
+					<div class="grid gap-1.5">
+						<Label>{t('What is it on?')}</Label>
+						<div class="grid grid-cols-2 gap-1.5">
+							{#each KIND_LIST as k}
+								{@const K = KINDS[k].icon}
+								<Button
+									size="sm"
+									variant={kindOf(n) === k ? 'default' : 'outline'}
+									class="justify-start"
+									onclick={() => edit(n.id, { kind: k })}
+								>
+									<K />{KINDS[k].short}
+								</Button>
+							{/each}
+						</div>
+					</div>
+					<label class="flex items-start justify-between gap-3">
+						<span class="grid gap-0.5">
+							<span class="text-sm font-medium">{t('Movement alarm')}</span>
+							<span class="text-muted-foreground text-xs">{t('Alert if it moves more than about 60 m from where it is now. For a parked bike, a car, a bag.')}</span>
+						</span>
+						<Switch checked={!!n.guard} onCheckedChange={(v) => edit(n.id, { guard: v, ...(v ? { tracked: true } : {}) })} />
+					</label>
+					{#if n.tracked && !n.is_gateway}
+						<Button variant="outline" size="sm" class="justify-start" onclick={() => { profileFor = n.id; profileOpen = true; }}>
+							<BatteryMedium />{t('Battery and updates')}{#if profileOf(n.profile)}<span class="text-muted-foreground ml-auto text-xs">{t(profileOf(n.profile)!.label)}</span>{/if}
+						</Button>
+					{/if}
+					<div class="grid gap-1.5">
+						<Label>{t('Display name')}</Label>
+						<Input value={n.alias ?? ''} placeholder={n.long_name ?? n.id} onchange={(e) => edit(n.id, { alias: e.currentTarget.value.trim() || null })} />
+					</div>
+					<div class="grid gap-1.5">
+						<Label>{t('Colour')}</Label>
+						<div class="flex flex-wrap gap-1.5">
+							{#each PALETTE as c}
+								<button
+									class="size-6 rounded-full border-2 {n.color === c ? 'border-foreground' : 'border-transparent'}"
+									style="background:{c}"
+									onclick={() => edit(n.id, { color: c })}
+									aria-label={t('Colour {c}', { c })}
+								></button>
+							{/each}
+						</div>
+					</div>
+				</Popover.Content>
+			</Popover.Root>
+		</li>
+	{/each}
+</ul>
+
+{#if profileNode}<TrackerProfileDialog node={profileNode} bind:open={profileOpen} />{/if}

@@ -1,0 +1,584 @@
+/* Global app state (Svelte 5 runes). Owns the tracker (local data) and the active connection. */
+import { toast } from 'svelte-sonner';
+import { recordFirmware } from './firmware.svelte.js';
+import { Tracker } from './mesh/tracker.js';
+import { Sync } from './mesh/sync.js';
+import { GroupConn, gatewaySealer, gatewaySettings, memberId, parseGatewayStatus, parseGroupLink, readGroupPacket } from './mesh/group.js';
+import { MqttConn, BleConn, SerialConn, HttpConn, DemoConn } from './mesh/connections.js';
+import * as M from './mesh/protocol.js';
+import { t } from './i18n.svelte.js';
+import { eventText } from './format.js';
+
+export type Channel = { name: string; key: string | null; hash: number; isDefaultKey: boolean };
+export type GroupLink = { b: string; t: string; u: string; p: string; k: string };
+/** What a gateway with Lykta's firmware last said about itself. */
+export type GatewayFirmware = { id: string; version: string; inGroup: boolean; passedOn: number; at: number };
+export type Profile =
+	| { kind: 'mqtt'; broker: string; topic: string; username?: string; password?: string; channels: Channel[] }
+	| { kind: 'ble' | 'serial' | 'http'; url?: string }
+	| { kind: 'demo' };
+
+const sameOriginBroker = () =>
+	typeof location === 'undefined' ? '' : `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/mqtt`;
+/** Broker for browsers: the env setting, or the server this app is served from (wss://<site>/mqtt). */
+export const DEFAULT_BROKER = (import.meta.env.PUBLIC_MQTT_BROKER as string) || sameOriginBroker();
+export const TOPIC_PREFIX = (import.meta.env.PUBLIC_TOPIC_PREFIX as string) || 'msh/fam/';
+
+const PROFILE_KEY = 'lykta:profile';
+/** Tabs in the simple view (Nodes and History are detailed-only). */
+export const SIMPLE_TABS = ['activity', 'zones', 'settings'];
+
+function profileId(p: Profile) {
+	if (p.kind === 'demo') return 'demo';
+	if (p.kind === 'mqtt') return 'mqtt-' + p.topic.replace(/[^a-zA-Z0-9]+/g, '_');
+	return 'radio';
+}
+
+class AppState {
+	profile = $state<Profile | null>(null);
+	status = $state('idle');
+	statusDetail = $state('');
+	nodes = $state.raw<any[]>([]);
+	zones = $state.raw<any[]>([]);
+	events = $state.raw<any[]>([]);
+	now = $state(Date.now() / 1000);
+	followId = $state<string | null>(null);
+	selectedId = $state<string | null>(null);
+	addZoneMode = $state(false);
+	pendingZoneKind = $state<string | null>(null);
+	tab = $state('activity');
+	/** Phones: how far the bottom sheet is pulled up (map, half or full screen). */
+	sheet = $state<'peek' | 'half' | 'full'>('half');
+	trail = $state<'today' | '3600' | '0'>('today');
+	/** Debug setting (Settings → Debug, detailed view): the measured coverage map. Per device. */
+	coverage = $state(typeof localStorage !== 'undefined' && localStorage.getItem('lykta:coverage') === '1');
+	setCoverage(on: boolean) {
+		this.coverage = on;
+		try { localStorage.setItem('lykta:coverage', on ? '1' : '0'); } catch {}
+	}
+	warning = $state('');
+	stats = $state({ received: 0, decoded: 0, foreign: 0, plaintext: 0 });
+	notify = $state(typeof Notification !== 'undefined' && Notification.permission === 'granted');
+	history = $state<{ nodeId: string; points: any[]; events: any[] } | null>(null);
+	historyIdx = $state(0);
+	ready = $state(false);
+	/** Simple: plain status, fewer tabs, no technical details. Detailed: everything. Per device. Simple by default;
+	 * whoever sets up the family picks one at the end of the setup guide. */
+	view = $state<'simple' | 'detailed'>(
+		typeof localStorage !== 'undefined' && localStorage.getItem('lykta:view') === 'detailed' ? 'detailed' : 'simple'
+	);
+	/** Sync with the family's other devices (remote profiles only). */
+	/** Learn usual trips from this device's history (destination and ETA guesses). Stays on this device. */
+	learnTrips = $state(typeof localStorage === 'undefined' || localStorage.getItem('lykta:learn') !== 'off');
+	syncEnabled = $state(typeof localStorage === 'undefined' || localStorage.getItem('lykta:sync') !== 'off');
+	syncStatus = $state<{ peers: number; lastSync: number | null; received: { positions: number; events: number } } | null>(null);
+	sync: any = null;
+
+	tracker: any = null;
+	conn: any = null;
+	/** When the connection last came up (null while it is down). */
+	listeningSince: number | null = null;
+	/** The home gateway seems to be off or offline: nothing heard from any radio (see Tracker.watchGateway). */
+	gatewayDown = $state<{ since: number } | null>(null);
+	pointListeners = new Set<(nodeId: string, p: any) => void>();
+	focusListeners = new Set<(lat: number, lon: number, zoom?: number) => void>();
+	private timers: any[] = [];
+	private raf = 0;
+
+	get simple() {
+		return this.view === 'simple';
+	}
+	setView(v: 'simple' | 'detailed') {
+		this.view = v;
+		localStorage.setItem('lykta:view', v);
+		if (v === 'simple' && !SIMPLE_TABS.includes(this.tab)) this.tab = 'activity';
+	}
+
+	get tracked() {
+		return this.nodes.filter((n) => n.tracked);
+	}
+	get canSend() {
+		return !!this.conn?.canSend;
+	}
+	get canPing() {
+		return !!this.conn?.canPing;
+	}
+
+	/** "Where are you?" asked per tracker on this device: when, and when it was next heard from. */
+	pings = $state.raw<Record<string, { at: number; answered?: number }>>({});
+	/** Waiting up to 2 minutes; firmware answers the same asker at most every 3 minutes, so the button rests that long. */
+	pingState(id: string): { state: 'waiting' | 'answered' | 'silent'; at: number; answered?: number; ready: boolean } | null {
+		const p = this.pings[id];
+		if (!p) return null;
+		const ready = this.now - p.at >= 180;
+		if (p.answered) return this.now - p.answered < 60 ? { state: 'answered', ...p, ready } : null;
+		if (this.now - p.at < 120) return { state: 'waiting', ...p, ready };
+		return this.now - p.at < 900 ? { state: 'silent', ...p, ready } : null;
+	}
+	async ping(id: string) {
+		const prev = this.pingState(id);
+		if (!this.canPing || (prev && !prev.ready)) return;
+		this.pings = { ...this.pings, [id]: { at: Date.now() / 1000 } };
+		try {
+			await this.conn.requestPosition(id);
+		} catch (e) {
+			console.error(e);
+			const { [id]: _, ...rest } = this.pings;
+			this.pings = rest;
+			toast.error(t("Couldn't send the request"));
+		}
+	}
+
+	/** Searches started on this device: it keeps asking those trackers for their position (other devices just follow). */
+	searchingHere = $state.raw<Set<string>>(new Set());
+	/** Lost pet, missing bike: follow it on the map and keep asking where it is (every 3 minutes, the most firmware
+	 * answers). Making the tracker itself report faster is a separate step (the search profile, needs a radio). */
+	startSearch(id: string) {
+		const n = this.tracker?.node(id, false);
+		if (!n) return;
+		this.tracker.edit(id, { search: { since: Math.round(Date.now() / 1000), prev: n.profile && n.profile !== 'search' ? n.profile : n.search?.prev ?? null } });
+		this.searchingHere = new Set([...this.searchingHere, id]);
+		this.followId = id;
+		void this.ping(id);
+	}
+	stopSearch(id: string) {
+		this.tracker?.edit(id, { search: null });
+		this.searchingHere = new Set([...this.searchingHere].filter((x) => x !== id));
+	}
+	private searchTick() {
+		for (const id of this.searchingHere) {
+			const n = this.tracker?.node(id, false);
+			if (!n?.search) { this.searchingHere = new Set([...this.searchingHere].filter((x) => x !== id)); continue; }
+			const p = this.pingState(id);
+			if (this.canPing && (!p || p.ready)) void this.ping(id);
+		}
+	}
+
+	get connLabel() {
+		return t(this.conn?.label ?? '');
+	}
+
+	/** The group of families we share gateways with (mesh/group.js), and what has come in through it. */
+	group = $state<{ link: GroupLink; status: string; detail: string; families: number; received: number; last: number | null } | null>(null);
+	/** A group link that was just opened, waiting for a yes in the join dialog. */
+	pendingGroup = $state<GroupLink | null>(null);
+	private groupConn: any = null;
+
+	/** The family's private channel key: needed for sync and groups (as is a secure page, for the browser's crypto). */
+	private familyPsk(): Uint8Array | null {
+		const p = this.profile;
+		if (p?.kind !== 'mqtt' || typeof crypto?.subtle === 'undefined') return null;
+		const ch = p.channels.find((c) => c.key && !c.isDefaultKey);
+		const psk = ch ? M.b64decode(ch.key!) : null;
+		return psk && psk.length >= 16 ? psk : null;
+	}
+	get canGroup() {
+		return !!this.familyPsk();
+	}
+
+	/** Connect to the joined group, or drop the connection if the family has left (also from another device). */
+	private async startGroup() {
+		const link: GroupLink | null = this.tracker?.group?.link ?? null;
+		const old = this.groupConn;
+		if (old && link && old.link.t === link.t) return;
+		const psk = this.familyPsk();
+		this.groupConn = null;
+		this.group = null;
+		if (old) {
+			// Left or switched: stop the others from passing on our trackers.
+			if (psk) await Promise.race([old.publishRoster(await memberId(psk, old.link.t), []), new Promise((r) => setTimeout(r, 3000))]).catch(() => {});
+			old.stop();
+		}
+		if (!link) void this.sendGatewaySettings();
+		if (!link || !psk || this.groupConn) return;
+
+		const tr = this.tracker, p = this.profile as any;
+		const saved = JSON.parse(localStorage.getItem(tr.key('group-rosters')) || 'null');
+		const conn = new GroupConn(link, saved?.t === link.t ? saved.rosters : []) as any;
+		this.groupConn = conn;
+		const member = await memberId(psk, link.t);
+		if (this.groupConn !== conn) return;
+		const families = () => conn.current(member).length + 1;
+		this.group = { link, status: 'connecting', detail: '', families: families(), received: 0, last: null };
+		const update = (patch: object) => { if (this.groupConn === conn && this.group) this.group = { ...this.group, ...patch }; };
+		let published = '';
+		const roster = (evenIfEmpty: boolean) => {
+			const nodes = [...tr.nodes.values()].filter((n: any) => n.tracked).map((n: any) => n.num).sort();
+			// A device that has just been added doesn't know the trackers yet: don't replace the list with an empty one.
+			if (conn.status !== 'connected' || (!nodes.length && !evenIfEmpty) || published === String(nodes)) return;
+			published = String(nodes);
+			void conn.publishRoster(member, nodes);
+		};
+		const onSettings = () => (this.groupConn === conn ? roster(true) : tr.removeEventListener('settings', onSettings));
+		tr.addEventListener('settings', onSettings);
+		tr.addEventListener('zones', () => this.groupConn === conn && roster(false)); // settings merged from another device
+		conn.addEventListener('status', (e: any) => {
+			update(e.detail);
+			published = ''; // the broker keeps lists in memory only: send ours again after every reconnect
+			roster(false);
+			if (conn.status === 'connected') settings();
+		});
+		let settingsT: any;
+		const settings = () => {
+			clearTimeout(settingsT);
+			settingsT = setTimeout(() => {
+				if (this.groupConn !== conn || conn.status !== 'connected') return;
+				localStorage.setItem(tr.key('group-rosters'), JSON.stringify({ t: link.t, rosters: [...conn.rosters] }));
+				void this.sendGatewaySettings();
+			}, 1500); // the lists arrive one by one
+		};
+		conn.addEventListener('rosters', () => {
+			update({ families: families() });
+			settings();
+		});
+		conn.addEventListener('raw', async (e: any) => {
+			const pkt: any = await readGroupPacket(e.detail, p.channels, (id: string) => !!tr.node(id, false)?.tracked);
+			if (!pkt || this.groupConn !== conn) return;
+			if (tr.seen.has(`${pkt.from}:${pkt.id}`)) return; // our own gateway or another one was first
+			update({ received: (this.group?.received ?? 0) + 1, last: pkt.t });
+			tr.onPacket(pkt);
+		});
+		await conn.start();
+	}
+	/** Tell our gateway which group we're in and what to pass on. The broker keeps it for when the gateway reconnects. */
+	private async sendGatewaySettings() {
+		const psk = this.familyPsk(), tr = this.tracker, conn = this.conn, p = this.profile as any;
+		if (!psk || !tr?.group || conn?.status !== 'connected') return; // never been in a group: nothing to say
+		const link = tr.group.link;
+		if (link && !this.groupConn) return;
+		const ours = [...tr.nodes.values()].filter((n: any) => n.tracked).map((n: any) => n.num);
+		const body = await gatewaySettings(link, link ? this.groupConn.wanted(ours) : []);
+		conn.publish('lykta/gw', await (await gatewaySealer(psk, conn.cfg.topic)).seal('gw', body), { retain: true });
+	}
+
+	/** Our gateway's last word that it runs Lykta's firmware, which groups need. */
+	private gatewayFw = $state<GatewayFirmware | null>(null);
+	private async onGatewayStatus(bytes: Uint8Array, retained: boolean) {
+		const psk = this.familyPsk(), tr = this.tracker;
+		if (!psk || !tr) return;
+		const s = parseGatewayStatus(await (await gatewaySealer(psk, this.conn.cfg.topic)).open('fw', bytes));
+		if (!s || (retained && !s.at)) return;
+		this.gatewayFw = { ...s, at: retained ? s.at : Date.now() / 1000 };
+		localStorage.setItem(tr.key('gateway-fw'), JSON.stringify(this.gatewayFw));
+	}
+	/** The gateway if it runs Lykta's firmware. It reports every 30 min, so if it is heard from long after its last
+	 * report, it has gone back to standard firmware. If it is just quiet, it is only switched off. */
+	get lyktaGateway(): (GatewayFirmware & { online: boolean }) | null {
+		const g = this.gatewayFw;
+		if (!g) return null;
+		const online = this.now - g.at < 45 * 60;
+		const heard = this.nodes.find((n) => n.id === g.id)?.last_heard ?? 0;
+		return online || heard < g.at + 45 * 60 ? { ...g, online } : null;
+	}
+	/** No gateway of our own has ever been heard: such a family can still be in a group, and lean on the others' gateways. */
+	get noGateway() {
+		return !this.gatewayFw && !this.nodes.some((n) => n.is_gateway);
+	}
+	/** Set when the family chose to start without a gateway, so the first steps point to a group instead. */
+	choseNoGateway = $state(false);
+	setChoseNoGateway() {
+		localStorage.setItem(this.tracker.key('no-gateway'), '1');
+		this.choseNoGateway = true;
+	}
+	/** Gateways pass packets on through their own server, so the group has to be on the same one. */
+	get groupReachable() {
+		return !this.group || this.group.link.b === (this.profile as any)?.broker;
+	}
+
+	joinGroup(link: GroupLink) {
+		this.pendingGroup = null;
+		this.tracker?.setGroup(link);
+	}
+	leaveGroup() {
+		this.tracker?.setGroup(null);
+	}
+	private stopGroup() {
+		this.groupConn?.stop();
+		this.groupConn = null;
+		this.group = null;
+	}
+
+	/** A group link in the address bar: take it out of there and ask before joining. */
+	private readGroupHash() {
+		if (!location.hash.includes('group=')) return;
+		const link = parseGroupLink(location.hash);
+		history.replaceState(null, '', location.pathname);
+		if (link) this.pendingGroup = link;
+		else toast.error(t("That isn't a valid group link"));
+	}
+
+	/** On page load: import a shared setup link, or resume the last remote/demo profile. */
+	async boot() {
+		this.readGroupHash();
+		addEventListener('hashchange', () => this.readGroupHash());
+		const m = location.hash.match(/setup=([^&]+)/);
+		if (m) {
+			try {
+				const s = JSON.parse(new TextDecoder().decode(M.b64decode(m[1])));
+				history.replaceState(null, '', location.pathname);
+				const p: Profile = {
+					kind: 'mqtt', broker: s.b, topic: s.t, username: s.u, password: s.p,
+					channels: s.ch.map((c: any) => M.makeChannel(c.n, M.b64decode(c.k)))
+				};
+				if (!localStorage.getItem('lykta:view')) this.setView('simple');
+				await this.connect(p, s.z);
+				toast.success(t('Setup imported'), { description: t('This device now follows {topic}', { topic: s.t }) });
+				this.ready = true;
+				return;
+			} catch (e) {
+				toast.error(t('That setup link is invalid'));
+			}
+		}
+		try {
+			const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null');
+			if (saved && (saved.kind === 'mqtt' || saved.kind === 'demo')) await this.connect(saved);
+			else if (saved) this.profile = null; // direct radios need a click (browser security)
+		} catch (e) {
+			console.error(e);
+		}
+		this.ready = true;
+	}
+
+	lastDirect(): Profile | null {
+		try {
+			const s = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null');
+			return s && ['ble', 'serial', 'http'].includes(s.kind) ? s : null;
+		} catch {
+			return null;
+		}
+	}
+
+	async connect(p: Profile, importZones?: any[]) {
+		await this.disconnect(false);
+		const tr = new Tracker(profileId(p), { learn: this.learnTrips });
+		await tr.init();
+		if (importZones?.length) tr.importZones(importZones);
+		this.tracker = tr;
+		tr.addEventListener('node', (e: any) => {
+			// Anything heard from a tracker after asking counts as its answer.
+			const p = e.detail.heard && this.pings[e.detail.node.id];
+			if (p && !p.answered) this.pings = { ...this.pings, [e.detail.node.id]: { ...p, answered: Date.now() / 1000 } };
+			if (e.detail.point) for (const f of this.pointListeners) f(e.detail.node.id, e.detail.point);
+			if (e.detail.point && this.followId === e.detail.node.id) this.focus(e.detail.node.lat, e.detail.node.lon);
+			this.refresh();
+		});
+		tr.addEventListener('zones', () => this.refresh());
+		tr.addEventListener('group', () => void this.startGroup());
+		tr.addEventListener('gateway-position', (e: any) => {
+			if (tr.seedHome(t('Home'), e.detail.lat, e.detail.lon)) {
+				this.focus(e.detail.lat, e.detail.lon, 15);
+				toast.success(t('Home placed where the gateway is'), { description: t('Drag it on the map under Places if it is a bit off.') });
+			}
+		});
+		tr.addEventListener('event', (e: any) => this.onEvent(e.detail.event, e.detail.alert));
+
+		let conn: any;
+		this.choseNoGateway = localStorage.getItem(tr.key('no-gateway')) === '1';
+		if (p.kind === 'mqtt') {
+			conn = new MqttConn(p as any);
+			this.gatewayFw = JSON.parse(localStorage.getItem(tr.key('gateway-fw')) || 'null');
+			conn.addEventListener('sync', (e: any) => e.detail.sub === 'fw' && void this.onGatewayStatus(e.detail.payload, e.detail.retained));
+			conn.addEventListener('status', (e: any) => e.detail.status === 'connected' && void this.sendGatewaySettings());
+		}
+		else if (p.kind === 'ble') conn = new BleConn();
+		else if (p.kind === 'serial') conn = new SerialConn();
+		else if (p.kind === 'http') conn = new HttpConn(p.url || '');
+		else conn = new DemoConn(tr, t('Home'));
+		conn.addEventListener('status', (e: any) => {
+			this.status = e.detail.status;
+			// The gateway watch only counts silence while this device could actually hear the broker.
+			this.listeningSince = e.detail.status === 'connected' ? Date.now() / 1000 : null;
+			this.statusDetail = e.detail.detail || '';
+			if (e.detail.status === 'error') toast.error(t(e.detail.detail || 'Connection error'));
+			const c = conn as any;
+			if (e.detail.status === 'connected' && c.metadata && c.myNum) recordFirmware(M.nodeId(c.myNum), c.metadata.firmware, c.metadata.hw);
+		});
+		conn.addEventListener('packet', (e: any) => tr.onPacket(e.detail));
+		conn.addEventListener('warning', (e: any) => {
+			this.warning = e.detail;
+			toast.warning(t(e.detail), { duration: 15000 });
+		});
+		this.conn = conn;
+		this.profile = p;
+		localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
+		this.refresh();
+
+		try {
+			await conn.start();
+		} catch (e: any) {
+			// e.g. the user closed the Bluetooth/USB picker
+			this.status = 'error';
+			this.statusDetail = e?.message || String(e);
+			if (e?.name !== 'NotFoundError') toast.error(t(this.statusDetail));
+			await this.disconnect(false);
+			return false;
+		}
+		this.timers.push(setInterval(() => (this.now = Date.now() / 1000), 1000));
+		this.timers.push(setInterval(() => (tr as any).check({ listeningSince: p.kind === 'mqtt' || p.kind === 'demo' ? this.listeningSince : null }), 30000));
+		this.timers.push(setInterval(() => (this.stats = { ...conn.stats }), 2000));
+		this.timers.push(setInterval(() => this.searchTick(), 15000));
+		if (p.kind === 'mqtt' && this.syncEnabled) await this.startSync();
+		if (p.kind === 'mqtt') void this.startGroup();
+		const tracked = this.tracked;
+		if (tracked.length === 1) this.followId = tracked[0].id;
+		return true;
+	}
+
+	/** Encrypted sync of places, node settings and history with the family's other devices. */
+	async startSync() {
+		const p = this.profile;
+		if (this.sync || !p || p.kind !== 'mqtt' || !this.conn || !this.tracker) return;
+		const psk = this.familyPsk();
+		if (!psk) return; // needs a private key and https
+		const idKey = this.tracker.key('device');
+		let deviceId = localStorage.getItem(idKey);
+		if (!deviceId) localStorage.setItem(idKey, (deviceId = crypto.randomUUID()));
+		const s = new Sync({ conn: this.conn, tracker: this.tracker, psk, topic: p.topic, deviceId });
+		s.addEventListener('change', (e: any) => (this.syncStatus = e.detail));
+		this.tracker.addEventListener('synced', () => this.refresh());
+		await s.start();
+		this.sync = s;
+		this.syncStatus = s.status;
+	}
+	stopSync() {
+		this.sync?.stop();
+		this.sync = null;
+		this.syncStatus = null;
+	}
+	async setLearn(on: boolean) {
+		this.learnTrips = on;
+		localStorage.setItem('lykta:learn', on ? 'on' : 'off');
+		await this.tracker?.setLearning(on);
+		this.refresh();
+	}
+	async setSync(on: boolean) {
+		this.syncEnabled = on;
+		localStorage.setItem('lykta:sync', on ? 'on' : 'off');
+		if (on) await this.startSync();
+		else this.stopSync();
+	}
+
+	async disconnect(forget: boolean) {
+		this.stopSync();
+		this.stopGroup();
+		this.gatewayFw = null;
+		this.timers.forEach(clearInterval);
+		this.timers = [];
+		if (this.conn) await this.conn.stop();
+		if (forget && this.tracker) await this.tracker.destroy();
+		this.conn = null;
+		this.tracker = null;
+		this.profile = null;
+		this.nodes = [];
+		this.zones = [];
+		this.events = [];
+		this.history = null;
+		this.pings = {};
+		this.gatewayDown = null;
+		this.searchingHere = new Set();
+		this.followId = null;
+		this.status = 'idle';
+		if (forget) localStorage.removeItem(PROFILE_KEY);
+	}
+
+	refresh() {
+		cancelAnimationFrame(this.raf);
+		this.raf = requestAnimationFrame(() => {
+			if (!this.tracker) return;
+			this.nodes = this.tracker.views();
+			this.zones = [...this.tracker.zones];
+			this.events = this.tracker.events.slice(0, 150);
+			this.gatewayDown = this.tracker.gatewayDown ?? null;
+		});
+	}
+
+	onEvent(ev: any, alert: boolean) {
+		this.refresh();
+		if (!alert) return;
+		if (this.simple && (ev.kind === 'online' || ev.kind === 'charge')) return; // technical; forecasts are detailed-only
+		const title = t(({ arrive: 'Arrived', enter: 'Arrived', depart: 'On the way', stale: 'Tracker silent',
+			battery: 'Low battery', charge: 'Charge tonight', gateway: 'Home gateway offline?', gateway_ok: 'Home gateway back', message: 'Message', online: 'Back online', moved: 'Movement alarm' } as any)[ev.kind] || 'Lykta');
+		const text = eventText(ev);
+		const warn = ev.kind === 'stale' || ev.kind === 'battery' || ev.kind === 'charge' || ev.kind === 'gateway';
+		if (ev.kind === 'moved') toast.error(title, { description: text, duration: Infinity });
+		else (warn ? toast.warning : toast)(title, { description: text });
+		if (this.notify && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+			const opts = { body: text, tag: ev.kind + ev.node, icon: '/icon-192.png', badge: '/icon-192.png', requireInteraction: ev.kind === 'moved' };
+			// Phones (Android, installed iPhone app) only allow notifications through the service worker.
+			navigator.serviceWorker?.getRegistration()
+				.then((reg) => {
+					if (reg) return reg.showNotification(title, opts);
+					new Notification(title, opts);
+				})
+				.catch(() => {
+					try {
+						new Notification(title, opts);
+					} catch {
+						/* not allowed here */
+					}
+				});
+		}
+	}
+
+	focus(lat: number, lon: number, zoom?: number) {
+		for (const f of this.focusListeners) f(lat, lon, zoom);
+	}
+
+	get isPhone() {
+		return typeof matchMedia !== 'undefined' && matchMedia('(max-width: 767px)').matches;
+	}
+
+	/** Simple view: today's route for the followed tracker is only drawn when asked for. */
+	routeId = $state<string | null>(null);
+
+	follow(id: string | null) {
+		if (id && id !== this.routeId) this.routeId = null;
+		this.followId = id;
+		if (id && this.isPhone) this.sheet = 'peek'; // show the map
+		const n = this.nodes.find((x) => x.id === id);
+		if (n?.lat != null) this.focus(n.lat, n.lon, 16);
+	}
+
+	/** iPhone/iPad Safari only supports notifications for apps added to the Home Screen. */
+	get needsHomeScreen() {
+		const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1 && !/Android/.test(navigator.userAgent));
+		const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
+		return ios && !standalone;
+	}
+
+	async enableNotifications() {
+		if (this.needsHomeScreen)
+			return toast(t('Add Lykta to your Home Screen first'), {
+				description: t('On iPhone, notifications only work in the installed app: tap Share, then "Add to Home Screen", and turn notifications on there.'),
+				duration: 12000
+			});
+		if (typeof Notification === 'undefined') return toast.error(t('This browser does not support notifications'));
+		const r = await Notification.requestPermission();
+		this.notify = r === 'granted';
+		if (!this.notify) toast.error(t('Notifications were blocked in the browser settings'));
+	}
+
+	shareLink(): string | null {
+		const p = this.profile;
+		if (!p || p.kind !== 'mqtt') return null;
+		const s = {
+			b: p.broker, t: p.topic, u: p.username, p: p.password,
+			ch: p.channels.filter((c) => c.key).map((c) => ({ n: c.name, k: c.key })),
+			z: this.zones.map(({ id, name, kind, lat, lon, radius, u }) => ({ id, name, kind, lat, lon, radius, u }))
+		};
+		const b = M.b64encode(new TextEncoder().encode(JSON.stringify(s)), true);
+		return `${location.origin}${location.pathname}#setup=${b}`;
+	}
+
+	async loadHistory(nodeId: string, t0: number, t1: number) {
+		const points = await this.tracker.track(nodeId, t0, t1);
+		const events = await this.tracker.eventsBetween(nodeId, t0, t1);
+		this.history = { nodeId, points, events };
+		this.historyIdx = 0;
+		this.followId = null;
+		if (this.isPhone && this.sheet === 'full') this.sheet = 'half';
+		return points.length;
+	}
+}
+
+export const app = new AppState();

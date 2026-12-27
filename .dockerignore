@@ -1,0 +1,10 @@
+node_modules
+build
+.svelte-kit
+.env
+.env.*
+!.env.example
+deploy/data
+deploy/.env
+broker
+.claude
