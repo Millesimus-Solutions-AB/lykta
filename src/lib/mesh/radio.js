@@ -16,7 +16,7 @@ export const TRACKER_PROFILES = {
   battery: { role: 5, intervalSecs: 600, minDistance: 50, minIntervalSecs: 60, gpsUpdateSecs: 120 },
   // ~every 5 min while moving; the GPS sleeps between fixes. Aims for several days on a card-sized tracker.
   longlife: { role: 5, intervalSecs: 600, minDistance: 100, minIntervalSecs: 240, gpsUpdateSecs: 300 },
-  // every 30 s while moving, messages and "where are you?" (CLIENT role)
+  // every 30 s while moving, quick to answer "where are you?" (CLIENT role)
   twoway: { role: 0, intervalSecs: 300, minDistance: 25, minIntervalSecs: 30, gpsUpdateSecs: 30 },
   // only while searching (lost pet, missing bike): GPS always on, reports every minute even when still. Hours, not days.
   search: { role: 5, intervalSecs: 60, minDistance: 10, minIntervalSecs: 30, gpsUpdateSecs: 10 },

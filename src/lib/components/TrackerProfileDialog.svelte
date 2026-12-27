@@ -1,5 +1,5 @@
 <script lang="ts">
-	/* Switch a tracker's profile (battery saver / long life / two-way), either over the mesh through the parent's own
+	/* Switch a tracker's profile (battery saver / long life / responsive), either over the mesh through the parent's own
 	   radio (remote admin, see radio.js) or by connecting to the tracker itself. */
 	import { app } from '#lib/state.svelte.js';
 	import { t } from '#lib/i18n.svelte.js';

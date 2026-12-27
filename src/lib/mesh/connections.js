@@ -134,7 +134,6 @@ class DirectConn extends Conn {
       });
     });
   }
-  async sendText(toId, text) { await this.write(M.toRadio.text(toId ? parseInt(toId.slice(1), 16) : 0xffffffff, text)); }
   async requestPosition(toId) { await this.write(M.toRadio.requestPosition(parseInt(toId.slice(1), 16))); }
   get radioLabel() { return this.myNum != null ? M.nodeId(this.myNum) : ""; }
 }
@@ -420,11 +419,6 @@ class DemoConn extends Conn {
         }
       }
     }
-  }
-  async sendText(to, text) {
-    // pretend the child replies
-    const k = DEMO.kids.find((x) => M.nodeId(x.num) === to);
-    if (k) setTimeout(async () => this.emitIf(await this.packet(k.num, 1, new TextEncoder().encode("👍 ok!"), Date.now() / 1000)), 2500);
   }
   async requestPosition(to) {
     // answers after a few seconds, from wherever it last was

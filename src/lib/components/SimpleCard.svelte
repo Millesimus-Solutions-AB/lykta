@@ -12,14 +12,13 @@
 	import SearchBanner from '#lib/components/SearchBanner.svelte';
 	import Search from '@lucide/svelte/icons/search';
 	import LocateFixed from '@lucide/svelte/icons/locate-fixed';
-	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import MapPin from '@lucide/svelte/icons/map-pin';
 	import Navigation from '@lucide/svelte/icons/navigation';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import BatteryLow from '@lucide/svelte/icons/battery-low';
 	import Siren from '@lucide/svelte/icons/siren';
 
-	let { n, onMessage }: { n: any; onMessage: (n: any) => void } = $props();
+	let { n }: { n: any } = $props();
 
 	const kind = $derived(KINDS[kindOf(n)]);
 	const fresh = $derived(freshness(n, app.now));
@@ -103,9 +102,6 @@
 		<Button variant={following ? 'default' : 'outline'} class="flex-1" onclick={() => app.follow(following ? null : n.id)}>
 			<LocateFixed />{following ? t('Following') : t('Show on map')}
 		</Button>
-		{#if app.canSend}
-			<Button size="icon" variant="outline" onclick={() => onMessage(n)} aria-label={t('Send message')}><MessageCircle /></Button>
-		{/if}
 		<PingButton {n} />
 		{#if !n.search}
 			<Button size="icon" variant="outline" onclick={() => app.startSearch(n.id)} aria-label={t('Start a search')} title={t('Start a search')}><Search /></Button>

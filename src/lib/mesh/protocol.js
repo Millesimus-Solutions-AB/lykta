@@ -231,8 +231,6 @@ const toRadio = {
   heartbeat: () => new PBW().msg(7, new PBW()).done(),
   disconnect: () => new PBW().varint(4, 1).done(),
   /** Text message (to = node number or 0xffffffff for the channel). */
-  text: (to, text, channelIndex = 0) => new PBW().msg(1, new PBW().fixed32(2, to).varint(3, channelIndex)
-    .msg(4, new PBW().varint(1, PORT.TEXT).bytes(2, te.encode(text))).fixed32(6, randId()).varint(10, 1)).done(),
   /** Ask a node to send its position now. */
   requestPosition: (to, channelIndex = 0) => new PBW().msg(1, new PBW().fixed32(2, to).varint(3, channelIndex)
     .msg(4, new PBW().varint(1, PORT.POSITION).bytes(2, new Uint8Array()).varint(3, 1)).fixed32(6, randId())).done(),

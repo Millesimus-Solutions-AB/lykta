@@ -20,7 +20,6 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
-	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import RadioTower from '@lucide/svelte/icons/radio-tower';
 	import RouterIcon from '@lucide/svelte/icons/router';
@@ -44,19 +43,6 @@
 		const name = zoneDraft.name.trim() || t(({ home: 'Home', school: 'School' } as any)[zoneDraft.kind] || 'Place');
 		app.tracker.addZone({ ...zoneDraft, name, radius: zoneDraft.kind === 'school' ? 90 : 60 });
 		zoneDlg = false;
-	}
-
-	// "Send message" dialog
-	let msgTo: any = $state(null);
-	let msgText = $state('');
-	async function sendMsg(e: Event) {
-		e.preventDefault();
-		const text = msgText.trim();
-		if (!text || !msgTo) return;
-		await app.conn.sendText(msgTo.id, text);
-		app.tracker.event(msgTo.id, 'sent', 'You → {name}: {text}', { name: msgTo.name, text }, { alert: false });
-		msgTo = null;
-		msgText = '';
 	}
 
 	const KINDS: Record<string, string> = { home: 'Home', school: 'School', activity: 'Activity', other: 'Other' };
@@ -161,9 +147,9 @@
 					<section class="grid gap-2 p-3">
 						{#each app.tracked as n (n.id)}
 							{#if app.simple}
-								<SimpleCard {n} onMessage={(x) => (msgTo = x)} />
+								<SimpleCard {n} />
 							{:else}
-								<PersonCard {n} onMessage={(x) => (msgTo = x)} />
+								<PersonCard {n} />
 							{/if}
 						{/each}
 					</section>
@@ -256,19 +242,6 @@
 				</Select.Root>
 			</div>
 			<Dialog.Footer><Button type="submit">{t('Add place')}</Button></Dialog.Footer>
-		</form>
-	</Dialog.Content>
-</Dialog.Root>
-
-<Dialog.Root open={!!msgTo} onOpenChange={(o) => !o && (msgTo = null)}>
-	<Dialog.Content class="sm:max-w-sm">
-		<form onsubmit={sendMsg} class="grid gap-4">
-			<Dialog.Header>
-				<Dialog.Title>{t('Message {name}', { name: msgTo?.name })}</Dialog.Title>
-				<Dialog.Description>{t("Sent over the mesh as a direct message. Delivery isn't guaranteed if they're out of range.")}</Dialog.Description>
-			</Dialog.Header>
-			<Textarea bind:value={msgText} maxlength={200} rows={3} placeholder={t('Are you on your way?')} />
-			<Dialog.Footer><Button type="submit" disabled={!msgText.trim()}>{t('Send')}</Button></Dialog.Footer>
 		</form>
 	</Dialog.Content>
 </Dialog.Root>

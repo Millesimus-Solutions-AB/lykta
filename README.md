@@ -84,7 +84,7 @@ The pictures show the demo family. Map data © [OpenStreetMap](https://www.opens
 **Radio setup (no Meshtastic app needed)**
 - 🧙 A guided setup over Bluetooth or USB for trackers and the home gateway
 - 🔑 Creates a random 256-bit family key on your device, with full-precision positions
-- 🔋 Battery-saver, long-life and two-way position profiles
+- 🔋 Battery-saver, long-life and responsive position profiles
 - 🧩 Changes only what it needs to on the radio, in a single transaction
 - 💡 Turns a radio's blinking status light off, for a bedroom or a hidden tracker
 - 📦 Tracks each radio's firmware version and points to updates
@@ -173,7 +173,7 @@ Click **Set up my family** on the welcome screen. The guide takes about 10 minut
    - *Long life*: the GPS sleeps 5 minutes between fixes, so positions come about every 5 minutes while moving
      (after 100 m), and every 10 minutes when still. The radio keeps listening, so it still relays and is reachable.
      Aims for several days per charge; good for a pet, a bike or an older child.
-   - *Two-way*: `CLIENT` role and more frequent updates. Better tracking, shorter battery life.
+   - *Responsive*: `CLIENT` role and more frequent updates. Better tracking, shorter battery life.
 3. **Home gateway:** connect it and enter the home WiFi. The guide sets up WiFi, the MQTT uplink with **encryption
    on** (and downlink, so the family can ask trackers where they are from anywhere), and the family's broker login. The WiFi password goes straight to the radio and is never stored.
    Most gateways have no GPS, so the guide also asks where it stands (Home, or where you are now) and gives it a
@@ -239,7 +239,7 @@ Not yet tested with real radios: that the gateway accepts the request from the b
 
   | Profile | T1000-E | MeshTracker X1 |
   |---|---|---|
-  | Two-way | ~1 day | ~1.5 days |
+  | Responsive | ~1 day | ~1.5 days |
   | Battery saver | ~1–2 days | ~2–3 days |
   | Long life | ~3 days | ~4–5 days |
 
@@ -279,7 +279,7 @@ gateway hears them, and the app recommends getting one. As soon as it has a gate
 
 Packets stay encrypted with the child's family key: the other families and the server can't read them. Members can
 see each other's radio numbers and when one is heard. Only positions and battery reports up to 10 minutes old are
-accepted. "Ask for position now" and messages don't go through a group. The gateway needs its own WiFi or Ethernet
+accepted. "Ask for position now" doesn't go through a group. The gateway needs its own WiFi or Ethernet
 connection, and the group has to be on the same Lykta server as the family.
 
 ### The gateway firmware
@@ -375,7 +375,7 @@ installing it to the home screen.**
   takes it out of radio range shows up as "silent", not as moving.
 - Positions arrive only while the tracker is within radio range of a gateway, directly or via relays. Out of range,
   the map shows the last known position and its age.
-- Messages need a direct radio connection. Sending them through the server isn't implemented yet.
+- Lykta can't send text messages. Messages a tracker sends do show up under Activity.
 - There is no in-app key rotation yet. If a setup link leaks, set up the radios again with a new key, and reset the
   broker password with `deploy/scripts/family.sh reset`.
 

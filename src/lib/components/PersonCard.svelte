@@ -7,7 +7,6 @@
 	import { Progress } from '#lib/components/ui/progress/index.js';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.js';
 	import LocateFixed from '@lucide/svelte/icons/locate-fixed';
-	import MessageCircle from '@lucide/svelte/icons/message-circle';
 	import History from '@lucide/svelte/icons/history';
 	import BatteryMedium from '@lucide/svelte/icons/battery-medium';
 	import BatteryLow from '@lucide/svelte/icons/battery-low';
@@ -30,7 +29,7 @@
 	import SearchBanner from '#lib/components/SearchBanner.svelte';
 	import Search from '@lucide/svelte/icons/search';
 
-	let { n, onMessage }: { n: any; onMessage: (n: any) => void } = $props();
+	let { n }: { n: any } = $props();
 
 	const fresh = $derived(freshness(n, app.now));
 	const mv = $derived(movement(n, app.now));
@@ -184,9 +183,6 @@
 			<LocateFixed />{following ? t('Following') : t('Follow')}
 		</Button>
 		<Button size="sm" variant="outline" class="flex-1" onclick={showHistory}><History />{t('History')}</Button>
-		{#if app.canSend}
-			<Button size="icon-sm" variant="outline" onclick={() => onMessage(n)} aria-label={t('Send message')}><MessageCircle /></Button>
-		{/if}
 		<PingButton {n} size="icon-sm" />
 		{#if !n.search}
 			<Button size="icon-sm" variant="outline" onclick={() => app.startSearch(n.id)} aria-label={t('Start a search')} title={t('Start a search')}><Search /></Button>

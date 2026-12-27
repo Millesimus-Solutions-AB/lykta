@@ -118,7 +118,7 @@
 						<legend class="mb-1 font-medium">{t('Battery and updates')}</legend>
 						<label class="flex items-center gap-2"><input type="radio" bind:group={profile} value="battery" class="size-4" />{t('Battery saver: about every minute, a day or two per charge')}</label>
 						<label class="flex items-center gap-2"><input type="radio" bind:group={profile} value="longlife" class="size-4" />{t('Long life: about every 5 minutes, several days per charge')}</label>
-						<label class="flex items-center gap-2"><input type="radio" bind:group={profile} value="twoway" class="size-4" />{t('Two-way (messages and "where are you?"); uses more battery')}</label>
+						<label class="flex items-center gap-2"><input type="radio" bind:group={profile} value="twoway" class="size-4" />{t('Responsive (updates more often); uses more battery')}</label>
 					</fieldset>
 				{/if}
 				{#if kind === 'gateway'}

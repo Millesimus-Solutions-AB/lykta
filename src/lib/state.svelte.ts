@@ -97,9 +97,6 @@ class AppState {
 	get tracked() {
 		return this.nodes.filter((n) => n.tracked);
 	}
-	get canSend() {
-		return !!this.conn?.canSend;
-	}
 	get canPing() {
 		return !!this.conn?.canPing;
 	}
