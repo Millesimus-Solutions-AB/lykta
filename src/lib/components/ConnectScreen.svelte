@@ -25,6 +25,7 @@
 	import QrCode from '@lucide/svelte/icons/qr-code';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import SetupWizard from './setup/SetupWizard.svelte';
+	import RestoreGateway from './setup/RestoreGateway.svelte';
 	import { loadDraft } from '#lib/setup.svelte.js';
 
 	let mode = $state<'home' | 'remote' | 'direct' | 'setup'>('home');
@@ -41,7 +42,7 @@
 
 	const parsed = $derived.by(() => {
 		if (!channelText.trim()) return null;
-		if (channelText.includes('#setup=')) return { channels: [], error: '', setup: true };
+		if (/#setup=[\w-]/.test(channelText)) return { channels: [], error: '', setup: true };
 		try {
 			return { channels: M.parseChannelInput(channelText) as any[], error: '' };
 		} catch (e: any) {
@@ -60,7 +61,7 @@
 		e.preventDefault();
 		error = '';
 		if (parsed?.setup) {
-			location.hash = channelText.trim().split('#').pop()!;
+			location.hash = channelText.match(/#(setup=[\w=-]+)/)![1]; // also from the whole text of the backup file
 			app.ready = false;
 			await app.boot();
 			return;
@@ -138,7 +139,7 @@
 					{:else}
 						{@render choice(Sparkles, t('Set up my family'), t('Step-by-step: we configure your radios for you. About 10 minutes.'), () => (mode = 'setup'), true)}
 					{/if}
-					{@render choice(Link2, t('My family is already set up'), t("Join from a partner's phone: scan their QR code or paste their setup link."), () => (mode = 'remote'))}
+					{@render choice(Link2, t('My family is already set up'), t('Use a setup link or QR code, or restore from your home gateway.'), () => (mode = 'remote'))}
 					{@render choice(Bluetooth, t('Connect to a radio nearby'), t('Bluetooth, USB or WiFi. Works without internet.'), () => (mode = 'direct'))}
 				</div>
 			{:else if mode === 'remote'}
@@ -213,6 +214,7 @@
 							<Button type="submit" size="lg" class="w-full" disabled={busy || !channelText.trim()}>{parsed?.setup ? t('Open the map') : t('Start tracking')}</Button>
 						</div>
 					</form>
+					<RestoreGateway />
 					<p class="text-muted-foreground text-xs">
 						{@html tb('No one set up yet? Go back and choose **Set up my family**.')}
 					</p>

@@ -29,6 +29,16 @@ const PROFILE_KEY = 'lykta:profile';
 /** Tabs in the simple view (Nodes and History are detailed-only). */
 export const SIMPLE_TABS = ['activity', 'zones', 'settings'];
 
+/** The link that sets up another device: channel key, server, login and places. The key stays in the part after #. */
+export function setupLink(p: { broker: string; topic: string; username?: string; password?: string; channels: any[] }, zones: any[] = []) {
+	const s = {
+		b: p.broker, t: p.topic, u: p.username, p: p.password,
+		ch: p.channels.filter((c) => c.key).map((c) => ({ n: c.name, k: c.key })),
+		z: zones.map(({ id, name, kind, lat, lon, radius, u }) => ({ id, name, kind, lat, lon, radius, u }))
+	};
+	return `${location.origin}${location.pathname}#setup=${M.b64encode(new TextEncoder().encode(JSON.stringify(s)), true)}`;
+}
+
 function profileId(p: Profile) {
 	if (p.kind === 'demo') return 'demo';
 	if (p.kind === 'mqtt') return 'mqtt-' + p.topic.replace(/[^a-zA-Z0-9]+/g, '_');
@@ -329,6 +339,7 @@ class AppState {
 				};
 				if (!localStorage.getItem('lykta:view')) this.setView('simple');
 				await this.connect(p, s.z);
+				this.markLinkSaved(); // whoever opened a link has one
 				toast.success(t('Setup imported'), { description: t('This device now follows {topic}', { topic: s.t }) });
 				this.ready = true;
 				return;
@@ -381,6 +392,8 @@ class AppState {
 
 		let conn: any;
 		this.choseNoGateway = localStorage.getItem(tr.key('no-gateway')) === '1';
+		this.linkSaved = localStorage.getItem(tr.key('link-saved')) === '1';
+		this.linkLater = Number(localStorage.getItem(tr.key('link-later'))) || 0;
 		if (p.kind === 'mqtt') {
 			conn = new MqttConn(p as any);
 			this.gatewayFw = JSON.parse(localStorage.getItem(tr.key('gateway-fw')) || 'null');
@@ -565,16 +578,43 @@ class AppState {
 		if (!this.notify) toast.error(t('Notifications were blocked in the browser settings'));
 	}
 
+	/** Whether this device has saved or shared the setup link (or came in through one). There is no other way back in. */
+	private linkSaved = $state(true);
+	private linkLater = $state(0);
+	get remindLink() {
+		return this.profile?.kind === 'mqtt' && !this.linkSaved && this.now > this.linkLater;
+	}
+	markLinkSaved() {
+		if (!this.tracker || this.profile?.kind !== 'mqtt') return;
+		localStorage.setItem(this.tracker.key('link-saved'), '1');
+		this.linkSaved = true;
+	}
+	snoozeLink() {
+		this.linkLater = Date.now() / 1000 + 7 * 86400;
+		localStorage.setItem(this.tracker.key('link-later'), String(this.linkLater));
+	}
+
+	/** Back into a family read from its gateway (see restore.js). Its trackers are shown again under their own names. */
+	async restoreFamily(f: any, broker: string) {
+		if (!localStorage.getItem('lykta:view')) this.setView('simple');
+		const ok = await this.connect({
+			kind: 'mqtt', broker, topic: f.topic, username: f.username, password: f.password, channels: [f.channel], family: f.family
+		} as any);
+		if (!ok) return false;
+		for (const k of f.trackers) {
+			if (this.tracker.node(k.id, false)) continue; // known on this device: keep its own settings
+			// Not through edit(): that would count as a newer change and overwrite names on a device that comes back.
+			Object.assign(this.tracker.node(k.id), { long_name: k.long_name, short_name: k.short_name, tracked: true });
+		}
+		this.tracker.save();
+		this.refresh();
+		return true;
+	}
+
 	shareLink(): string | null {
 		const p = this.profile;
 		if (!p || p.kind !== 'mqtt') return null;
-		const s = {
-			b: p.broker, t: p.topic, u: p.username, p: p.password,
-			ch: p.channels.filter((c) => c.key).map((c) => ({ n: c.name, k: c.key })),
-			z: this.zones.map(({ id, name, kind, lat, lon, radius, u }) => ({ id, name, kind, lat, lon, radius, u }))
-		};
-		const b = M.b64encode(new TextEncoder().encode(JSON.stringify(s)), true);
-		return `${location.origin}${location.pathname}#setup=${b}`;
+		return setupLink(p, this.zones);
 	}
 
 	async loadHistory(nodeId: string, t0: number, t1: number) {

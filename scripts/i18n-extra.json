@@ -158,5 +158,7 @@
  "The firmware is installed, but the radio hasn't answered yet. Unplug it, plug it in again and give it a minute.",
  "Couldn't download the firmware. Try again.",
  "The download was damaged. Try again.",
- "This radio's chip doesn't match the firmware."
+ "This radio's chip doesn't match the firmware.",
+ "This radio has no family key. Is it the right one?",
+ "This radio has the family key, but it isn't a gateway. Connect your home gateway instead."
 ]

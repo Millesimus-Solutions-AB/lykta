@@ -5,10 +5,11 @@
 	import { t, tb } from '#lib/i18n.svelte.js';
 	import * as M from '#lib/mesh/protocol.js';
 	import {
-		type FamilyDraft, type ServerInfo, newDraft, loadDraft, saveDraft, clearDraft, familyOpts, channelLink, backupText,
+		type FamilyDraft, type ServerInfo, newDraft, loadDraft, saveDraft, clearDraft, familyOpts, channelLink, backupText, downloadText,
 		randomTopic, serverInfo, registerFamily, REGION_LABELS, PRESET_LABELS
 	} from '#lib/setup.svelte.js';
 	import RadioSetup from './RadioSetup.svelte';
+	import { parseGroupLink } from '#lib/mesh/group.js';
 	import type { SetupResult } from './RadioSetup.svelte';
 	import { PROFILE_LIST, type ProfileId } from '#lib/profiles.js';
 	import NoGatewayNote from '#lib/components/NoGatewayNote.svelte';
@@ -125,13 +126,20 @@
 		d.gatewayId = r.id;
 		d.noGateway = false;
 	}
+	/** Starting without a gateway: the group link is checked here, and joined once the map opens. */
+	let groupText = $state('');
+	let groupError = $state(false);
+	function startWithoutGateway() {
+		const link = groupText.trim() ? parseGroupLink(groupText) : null;
+		if (groupText.trim() && !link) return void (groupError = true);
+		d.group = link as any;
+		d.noGateway = true;
+		go(3);
+	}
+	let savedLink = false;
 	function downloadBackup() {
-		const blob = new Blob([backupText(d)], { type: 'text/plain' });
-		const a = document.createElement('a');
-		a.href = URL.createObjectURL(blob);
-		a.download = `lykta-${d.name.toLowerCase().replace(/\W+/g, '-')}-setup.txt`;
-		a.click();
-		URL.revokeObjectURL(a.href);
+		downloadText(`lykta-${d.name.toLowerCase().replace(/\W+/g, '-')}-setup.txt`, backupText(d));
+		savedLink = true;
 	}
 	/** Simple unless the person setting up wants all the details (radios, battery, signal). */
 	let view = $state<'simple' | 'detailed'>(app.view);
@@ -146,6 +154,7 @@
 		} as any);
 		starting = false;
 		if (!ok) return;
+		if (savedLink) app.markLinkSaved();
 		for (const k of d.trackers.filter((k) => k.id.startsWith('!'))) {
 			app.tracker.node(k.id);
 			app.tracker.edit(k.id, {
@@ -157,7 +166,13 @@
 			app.tracker.node(d.gatewayId);
 			app.tracker.edit(d.gatewayId, { alias: t('Home gateway') });
 		}
-		if (d.noGateway && !d.gatewayId) app.setChoseNoGateway();
+		if (d.noGateway && !d.gatewayId) {
+			app.setChoseNoGateway();
+			if (d.group) {
+				app.joinGroup($state.snapshot(d.group));
+				toast.success(t('You joined the group'));
+			}
+		}
 		// The gateway's location is the family's first Home (and where the map opens).
 		if (d.gatewayAt) app.tracker.seedHome(t('Home'), d.gatewayAt.lat, d.gatewayAt.lon);
 		app.refresh();
@@ -403,8 +418,19 @@
 					{#if withoutGateway}
 						<NoGatewayNote />
 						<p class="text-muted-foreground text-sm">{t('To see your trackers, join a group with families that have a gateway. You can add your own at any time under Settings.')}</p>
+						<div class="grid gap-1.5">
+							<Label for="grp">{t('Group link from another family')}</Label>
+							<Input id="grp" bind:value={groupText} oninput={() => (groupError = false)} autocomplete="off" aria-invalid={groupError} placeholder={t('Paste it here, if you have one')} />
+							{#if groupError}
+								<p class="text-destructive text-xs">{t("That isn't a valid group link")}</p>
+							{:else if groupText.trim()}
+								<p class="text-muted-foreground text-xs">{t("The other families can't see positions or names. They can see your trackers' radio numbers and when one was heard.")}</p>
+							{:else}
+								<p class="text-muted-foreground text-xs">{t("Ask a family in your area that uses Lykta for theirs. No link yet? You can join later.")}</p>
+							{/if}
+						</div>
 						<div class="phone-actions flex flex-wrap justify-end gap-2">
-							<Button variant="ghost" onclick={() => { d.noGateway = true; go(3); }}>{t('Start without a gateway')}</Button>
+							<Button variant="ghost" onclick={startWithoutGateway}>{groupText.trim() ? t('Join and continue') : t('Start without a gateway')}</Button>
 							<Button size="lg" onclick={() => (withoutGateway = false)}>{t('Set up a gateway')}</Button>
 						</div>
 					{:else}
@@ -435,7 +461,7 @@
 						<div class="flex items-center gap-2 font-medium"><Footprints class="size-4" />{t('What happens next')}</div>
 						<ul class="text-muted-foreground list-disc space-y-1 pl-5">
 							{#if d.noGateway && !d.gatewayId}
-								<li>{t('Join a group with other families under Settings. Your trackers appear when one of their gateways hears them.')}</li>
+								<li>{d.group ? t('You join the group when the map opens. Your trackers appear when one of its gateways hears them.') : t('Join a group with other families under Settings. Your trackers appear when one of their gateways hears them.')}</li>
 							{:else}
 							<li>{t('{names} will appear as soon as the gateway hears them, usually within a few minutes. Taking a tracker outside helps the GPS.', { names: d.trackers.length ? d.trackers.map((k) => k.name).join(t(' and ')) : t('Your trackers') })}</li>
 							{/if}

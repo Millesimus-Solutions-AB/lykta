@@ -14,6 +14,7 @@
 	import SettingsPanel from '#lib/components/SettingsPanel.svelte';
 	import GroupJoin from '#lib/components/GroupJoin.svelte';
 	import GettingStarted from '#lib/components/GettingStarted.svelte';
+	import SaveLinkReminder from '#lib/components/SaveLinkReminder.svelte';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Select from '#lib/components/ui/select/index.js';
@@ -134,6 +135,7 @@
 
 			<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
 				<GettingStarted />
+				<SaveLinkReminder />
 				{#if app.gatewayDown}
 					<div class="border-destructive/40 bg-destructive/10 text-destructive mx-3 mt-3 flex items-start gap-2 rounded-xl border p-3 text-sm" role="alert">
 						<RouterIcon class="mt-0.5 size-4 shrink-0" />

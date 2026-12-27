@@ -26,7 +26,7 @@
 		{:else if !app.lyktaGateway && !app.noGateway && !same}
 			<Dialog.Header>
 				<Dialog.Title>{t("Your gateway needs Lykta's firmware first")}</Dialog.Title>
-				<Dialog.Description>{t('Upgrade it in Settings → Group with other families (detailed view). It takes about 3 minutes. Then open the group link again.')}</Dialog.Description>
+				<Dialog.Description>{t('Upgrade it in Settings → Group with other families. It takes about 3 minutes. Then open the group link again.')}</Dialog.Description>
 			</Dialog.Header>
 			<Dialog.Footer>
 				<Button variant="outline" onclick={close}>{t('Cancel')}</Button>

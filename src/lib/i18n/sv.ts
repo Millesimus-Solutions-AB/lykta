@@ -377,8 +377,36 @@ export default {
 	'Set up my family': 'Ställ in min familj',
 	'Step-by-step: we configure your radios for you. About 10 minutes.': 'Steg för steg: vi ställer in era radioenheter åt dig. Ungefär 10 minuter.',
 	'My family is already set up': 'Min familj är redan inställd',
-	"Join from a partner's phone: scan their QR code or paste their setup link.":
-		'Gå med från en partners telefon: skanna deras QR-kod eller klistra in deras inställningslänk.',
+	'Use a setup link or QR code, or restore from your home gateway.':
+		'Använd en inställningslänk eller QR-kod, eller återställ från din basstation.',
+	'No setup link? Restore from your home gateway':
+		'Ingen inställningslänk? Återställ från din basstation',
+	'Your gateway remembers the family key and the server login. Plug it into this computer with a USB cable and pick it in the list. Nothing on it is changed.':
+		'Basstationen kommer ihåg familjens nyckel och inloggningen till servern. Anslut den till datorn med en USB-kabel och välj den i listan. Inget på den ändras.',
+	'Restore from my gateway':
+		'Återställ från min basstation',
+	'Reading the gateway…':
+		'Läser basstationen…',
+	'This needs Chrome or Edge on a computer.':
+		'Det här kräver Chrome eller Edge på en dator.',
+	'Your family is back':
+		'Din familj är tillbaka',
+	'Save the setup link now, so you never need the cable again.':
+		'Spara inställningslänken nu, så behöver du aldrig sladden igen.',
+	'Save your way back in':
+		'Spara vägen tillbaka in',
+	'Lykta has no accounts. If you lose your devices, the setup link gets you back in. Keep it in a password manager: anyone who has it can follow your family.':
+		'Lykta har inga konton. Om du förlorar dina enheter tar inställningslänken dig in igen. Förvara den i en lösenordshanterare: alla som har den kan följa din familj.',
+	'Paste it into your password manager now.':
+		'Klistra in den i din lösenordshanterare nu.',
+	'Download':
+		'Ladda ner',
+	'Remind me later':
+		'Påminn mig senare',
+	'This radio has no family key. Is it the right one?':
+		'Den här radion har ingen familjenyckel. Är det rätt radio?',
+	"This radio has the family key, but it isn't a gateway. Connect your home gateway instead.":
+		'Den här radion har familjens nyckel men är ingen basstation. Anslut din basstation i stället.',
 	'Bluetooth, USB or WiFi. Works without internet.': 'Bluetooth, USB eller wifi. Fungerar utan internet.',
 	'Easiest: scan the QR code': 'Enklast: skanna QR-koden',
 	"On the device that's already set up, open **Settings → Share setup link**. Scan the code with this phone's camera and Lykta opens ready to go.":
@@ -744,7 +772,12 @@ export default {
 	"Wait about 3 minutes. Lykta does the rest.": "Vänta ungefär 3 minuter. Lykta sköter resten.",
 	"Finding the radio…": "Letar efter radion…",
 	"Connect and upgrade": "Anslut och uppgradera",
-	"Upgrade it in Settings → Group with other families (detailed view). It takes about 3 minutes. Then open the group link again.": "Uppgradera den under Inställningar → Grupp med andra familjer (detaljerad vy). Det tar ungefär 3 minuter. Öppna sedan grupplänken igen.",
+	'Group link from another family': 'Grupplänk från en annan familj',
+	'Paste it here, if you have one': 'Klistra in den här, om du har en',
+	'Ask a family in your area that uses Lykta for theirs. No link yet? You can join later.': 'Be en familj i närheten som använder Lykta om deras. Ingen länk än? Du kan gå med senare.',
+	'Join and continue': 'Gå med och fortsätt',
+	'You join the group when the map opens. Your trackers appear when one of its gateways hears them.': 'Du går med i gruppen när kartan öppnas. Dina spårare syns när någon av gruppens basstationer hör dem.',
+	"Upgrade it in Settings → Group with other families. It takes about 3 minutes. Then open the group link again.": "Uppgradera den under Inställningar → Grupp med andra familjer. Det tar ungefär 3 minuter. Öppna sedan grupplänken igen.",
 	"A home gateway is worth having": "En egen basstation är värd att ha",
 	"Without one, you only see your trackers where another family's gateway hears them. That may not include your own home and street.": "Utan en ser ni bara era spårare där en annan familjs basstation hör dem. Det kanske inte omfattar ert eget hem och er gata.",
 	"With one, you get your own coverage and help the other families in your area too.": "Med en får ni egen täckning och hjälper dessutom de andra familjerna i området.",

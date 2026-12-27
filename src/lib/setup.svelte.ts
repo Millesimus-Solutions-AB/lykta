@@ -3,7 +3,7 @@
 import * as M from './mesh/protocol.js';
 import { t } from './i18n.svelte.js';
 import type { Kind } from './kinds.js';
-import { DEFAULT_BROKER, TOPIC_PREFIX, type GroupLink } from './state.svelte.js';
+import { DEFAULT_BROKER, TOPIC_PREFIX, setupLink, type GroupLink } from './state.svelte.js';
 
 /** Broker address for home gateways: env setting, else this site's host on the TLS port. /api/info can override. */
 export const GATEWAY_MQTT =
@@ -59,6 +59,8 @@ export type FamilyDraft = {
 	gatewayId: string | null;
 	/** Chose to start without a gateway and rely on a group. */
 	noGateway?: boolean;
+	/** The group to join when the map opens (only without a gateway of their own). */
+	group?: GroupLink | null;
 	/** Where the gateway stands (fixed position), if set during setup. */
 	gatewayAt?: { lat: number; lon: number } | null;
 	step: number;
@@ -129,9 +131,27 @@ export function familyOpts(d: Pick<FamilyDraft, 'name' | 'psk' | 'region' | 'pre
 
 export const channelLink = (d: FamilyDraft) => M.channelUrl(familyOpts(d));
 
+export function downloadText(name: string, text: string) {
+	const a = document.createElement('a');
+	a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+	a.download = name;
+	a.click();
+	URL.revokeObjectURL(a.href);
+}
+
+/** Restoring: "My family is already set up" takes the link, or the whole text of this file. */
+export const linkFileText = (link: string) =>
+	[
+		'Lykta family setup: keep this private. Anyone who has it can follow your family.',
+		'',
+		'To get back in, open this link, or paste it in Lykta under "My family is already set up":',
+		link
+	].join('\n');
+
 export function backupText(d: FamilyDraft) {
+	const { name, psk } = familyOpts(d);
 	return [
-		'Lykta family setup: keep this private, it contains your channel key.',
+		linkFileText(setupLink({ ...d, channels: [M.makeChannel(name, psk)] })),
 		'',
 		`Channel link (Meshtastic):  ${channelLink(d)}`,
 		`Gateway root topic:         ${d.topic}`,

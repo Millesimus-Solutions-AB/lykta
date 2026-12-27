@@ -194,7 +194,7 @@ class Tracker extends EventTarget {
   async destroy() {
     this.db.close();
     await reqP(indexedDB.deleteDatabase(`lykta-${this.profile}`)).catch(() => {});
-    for (const k of ["nodes", "zones", "zone-tombs", "group", "group-rosters", "gateway-fw", "no-gateway", "device"]) localStorage.removeItem(this.key(k));
+    for (const k of ["nodes", "zones", "zone-tombs", "group", "group-rosters", "gateway-fw", "no-gateway", "device", "link-saved", "link-later"]) localStorage.removeItem(this.key(k));
   }
 
   // ---- nodes

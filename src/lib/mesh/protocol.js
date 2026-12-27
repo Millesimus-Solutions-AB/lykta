@@ -251,7 +251,7 @@ function decodeFromRadio(bytes) {
   if (ni) {
     const num = F.u32(ni, 1) >>> 0, id = nodeId(num);
     const heard = F.u32(ni, 5) || 0;
-    const base = { from: id, num, t: heard, snr: F.flt(ni, 4), hops: F.u32(ni, 9) };
+    const base = { from: id, num, t: heard, snr: F.flt(ni, 4), hops: F.u32(ni, 9), channel: F.u32(ni, 7) || 0 };
     const u = F.msg(ni, 2), pos = F.msg(ni, 3), dm = F.msg(ni, 6);
     if (u) out.push({ kind: "packet", pkt: { ...base, type: "nodeinfo",
       data: userData(u) } });

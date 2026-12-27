@@ -180,9 +180,23 @@ Click **Set up my family** on the welcome screen. The guide takes about 10 minut
    **fixed position** with GPS off. The gateway itself isn't drawn on the map (it never moves), but if the family has
    no *Home* place yet, its position becomes the first Home, and the map opens there until a tracker is heard. Pick
    *It has its own GPS* to leave it alone; Home is then placed from the gateway's first GPS fix instead.
-4. **Backup:** download the setup file, then open the map. A *Getting started* checklist waits for the radios and
-   helps you mark Home and another place (school, work…). For a bike, turn on the movement alarm with the pencil
-   in **Nodes**.
+4. **Backup:** download the setup file (it contains the setup link), then open the map. A *Getting started* checklist
+   waits for the radios and helps you mark Home and another place (school, work…). For a bike, turn on the movement
+   alarm with the pencil in **Nodes**.
+
+### Getting back in
+
+There are no accounts, so the server can't reset anything. If every phone and computer is lost or signed out, choose
+**My family is already set up** and either:
+
+- **Paste the setup link**, or the whole text of the backup file. Lykta shows *Save your way back in* on the device
+  that set up the family until the link has been copied, downloaded or shared. Keep it in a password manager.
+- **Restore from my gateway:** plug the home gateway into a computer with USB (Chrome or Edge). It holds the family key
+  and the server login, and Lykta only reads them. Places, history and group membership aren't on the gateway: they
+  come back from another family device, or have to be set again.
+
+A family without a gateway only has the link. The gateway doesn't ask for a password over USB or on your own network,
+so keep it at home, and keep guests on a separate WiFi.
 
 ### Changing a tracker's profile later
 
@@ -274,8 +288,9 @@ firmware**: Meshtastic with one addition (see below). Without it, the app shows 
 place of the group. Plug the gateway into a computer with USB, press the button and pick the radio (Chrome or Edge).
 It takes about 3 minutes and keeps the radio's settings. The official Meshtastic flasher (**Update**) switches it back.
 
-A family can also start **without a gateway** and rely on a group. It then only sees its trackers where another family's
-gateway hears them, and the app recommends getting one. As soon as it has a gateway of its own, the rule above applies.
+A family can also start **without a gateway** and rely on a group. It then only sees its trackers where another
+family's gateway hears them, and the app recommends getting one. The setup guide takes the group link right there, so
+the family has coverage from the start. As soon as it has a gateway of its own, the rule above applies.
 
 Packets stay encrypted with the child's family key: the other families and the server can't read them. Members can
 see each other's radio numbers and when one is heard. Only positions and battery reports up to 10 minutes old are

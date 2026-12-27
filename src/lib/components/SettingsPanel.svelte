@@ -68,6 +68,7 @@
 	async function copyLink() {
 		try {
 			await navigator.clipboard.writeText(shareUrl);
+			app.markLinkSaved();
 			toast.success(t('Setup link copied'), { description: t('Send it privately: it contains your channel key.') });
 		} catch {
 			toast.error(t("Couldn't copy the link"));
@@ -76,6 +77,7 @@
 	async function nativeShare() {
 		try {
 			await navigator.share({ title: t('Lykta setup'), url: shareUrl });
+			app.markLinkSaved();
 		} catch {
 			/* share sheet dismissed */
 		}
