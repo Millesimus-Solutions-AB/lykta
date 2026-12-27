@@ -56,7 +56,7 @@ export default {
 	Pet: 'Husdjur',
 	Bike: 'Cykel',
 	'Something else': 'Något annat',
-	'e.g. Edit': 't.ex. Edit',
+	'e.g. Edith': 't.ex. Edith',
 	'e.g. Sigge': 't.ex. Sigge',
 	'e.g. Cargo bike': 't.ex. Lådcykeln',
 	'e.g. Car, boat, bag': 't.ex. bil, båt, väska',

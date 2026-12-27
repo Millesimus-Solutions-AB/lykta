@@ -11,7 +11,7 @@ export const KINDS: Record<Kind, { label: string; short: string; icon: any; emoj
 	person: {
 		icon: User, emoji: '',
 		get label() { return t('Person'); }, get short() { return t('Person'); },
-		get placeholder() { return t('e.g. Edit'); }, get hint() { return t('A child, a grandparent, yourself'); }
+		get placeholder() { return t('e.g. Edith'); }, get hint() { return t('A child, a grandparent, yourself'); }
 	},
 	pet: {
 		icon: PawPrint, emoji: '🐾',

@@ -32,12 +32,12 @@ server, and their radios relay for each other, so coverage improves as more fami
 Where everyone is and when they arrive. This is what the family sees by default.
 
 <p align="center">
-  <img src="docs/images/simple-desktop.webp" width="100%" alt="Simple view: Edit on the way to school, Teo cycling to football practice, Sigge the dog out on a walk">
+  <img src="docs/images/simple-desktop.webp" width="100%" alt="Simple view: Edith on the way to school, Teo cycling to football practice, Sigge the dog out on a walk">
 </p>
 <p align="center">
   <img src="docs/images/simple-phone.webp" width="24%" alt="Everyone on the map, on a phone">
-  <img src="docs/images/simple-phone-follow.webp" width="24%" alt="Following Edit, who arrives at school around 08:00">
-  <img src="docs/images/simple-phone-route.webp" width="24%" alt="Edit's route today">
+  <img src="docs/images/simple-phone-follow.webp" width="24%" alt="Following Edith, who arrives at school around 08:00">
+  <img src="docs/images/simple-phone-route.webp" width="24%" alt="Edith's route today">
   <img src="docs/images/welcome.webp" width="24%" alt="The welcome screen: set up a family, join one, or connect to a radio nearby">
 </p>
 
