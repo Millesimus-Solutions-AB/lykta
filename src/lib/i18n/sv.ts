@@ -773,5 +773,22 @@ export default {
 	"Press Continue and pick the radio again. It may have a new name in the list.": "Tryck på Fortsätt och välj radion igen. Den kan ha ett nytt namn i listan.",
 	"Tested: {models}.": "Testad: {models}.",
 	"Built for, but not tested: {models}.": "Byggd för, men inte testad: {models}.",
-	"Press the button and pick the radio in the list. It is often called “USB Serial”, “CP2102” or “USB JTAG”.": "Tryck på knappen och välj radion i listan. Den heter ofta ”USB Serial”, ”CP2102” eller ”USB JTAG”."
+	"Press the button and pick the radio in the list. It is often called “USB Serial”, “CP2102” or “USB JTAG”.": "Tryck på knappen och välj radion i listan. Den heter ofta ”USB Serial”, ”CP2102” eller ”USB JTAG”.",
+	"Status light on {name}": "Statuslampan på {name}",
+	"The small light that blinks to show that the radio is running. Everything else works the same without it.": "Den lilla lampan som blinkar för att visa att radion är igång. Allt annat fungerar likadant utan den.",
+	"The light is on again.": "Lampan är tänd igen.",
+	"The light is turned off.": "Lampan är avstängd.",
+	"The radio restarts and is silent for up to a minute.": "Radion startar om och är tyst i upp till en minut.",
+	"A red or orange light belongs to the charger and can't be turned off here. It may flash when the radio has power but no battery.": "En röd eller orange lampa hör till laddaren och kan inte stängas av här. Den kan blinka när radion har ström men inget batteri.",
+	"The light is on now.": "Lampan är på nu.",
+	"The light is off now.": "Lampan är av nu.",
+	"Turn the light off": "Stäng av lampan",
+	"Turn the light on": "Slå på lampan",
+	"That is another radio ({id}), not {name}.": "Det är en annan radio ({id}), inte {name}.",
+	"Pick {name} in the browser's list. A home gateway on WiFi has its Bluetooth off, so use a USB cable.": "Välj {name} i webbläsarens lista. En hemgateway på WiFi har Bluetooth avstängt, så använd en USB-kabel.",
+	"Blinking status light": "Blinkande statuslampa",
+	"Shows that the radio is running. Turn it off for a bedroom, or a hidden tracker.": "Visar att radion är igång. Stäng av den i ett sovrum eller på en gömd spårare.",
+	"Status light": "Statuslampa",
+	"Saving…": "Sparar…",
+	"Connecting…": "Ansluter…"
 } as Record<string, string>;

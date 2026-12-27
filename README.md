@@ -86,6 +86,7 @@ The pictures show the demo family. Map data © [OpenStreetMap](https://www.opens
 - 🔑 Creates a random 256-bit family key on your device, with full-precision positions
 - 🔋 Battery-saver, long-life and two-way position profiles
 - 🧩 Changes only what it needs to on the radio, in a single transaction
+- 💡 Turns a radio's blinking status light off, for a bedroom or a hidden tracker
 - 📦 Tracks each radio's firmware version and points to updates
 
 **Operations**

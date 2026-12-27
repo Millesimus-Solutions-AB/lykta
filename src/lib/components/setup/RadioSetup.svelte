@@ -6,12 +6,13 @@
 	/* Connect to one radio over Bluetooth or USB and configure it for the family. */
 	import { BleConn, SerialConn } from '#lib/mesh/connections.js';
 	import { t, tb } from '#lib/i18n.svelte.js';
-	import { planFor, applyPlan, ownPublicKey, familyPin } from '#lib/mesh/radio.js';
+	import { planFor, applyPlan, ownPublicKey, familyPin, statusLight } from '#lib/mesh/radio.js';
 	import { holdUpdates } from '#lib/updates.svelte.js';
 	import { recordFirmware } from '#lib/firmware.svelte.js';
 	import { onMount } from 'svelte';
 	import * as M from '#lib/mesh/protocol.js';
 	import { Button } from '#lib/components/ui/button/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Progress } from '#lib/components/ui/progress/index.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
 	import Bluetooth from '@lucide/svelte/icons/bluetooth';
@@ -43,6 +44,8 @@
 	let error = $state('');
 	let info = $state<{ id: string; current: string; firmware?: string; hasWifi: boolean; hasEthernet: boolean } | null>(null);
 	let progress = $state({ label: '', i: 0, n: 1 });
+	let lightWas = true;
+	let light = $state(true);
 	let conn: any = null;
 	let pin = $state<number | null>(null);
 	$effect(() => {
@@ -72,6 +75,7 @@
 				hasWifi: !!conn.metadata?.hasWifi,
 				hasEthernet: !!conn.metadata?.hasEthernet
 			};
+			light = lightWas = statusLight(conn);
 			recordFirmware(info.id, conn.metadata?.firmware, conn.metadata?.hw);
 			phase = 'ready';
 		} catch (e: any) {
@@ -86,7 +90,7 @@
 		error = '';
 		phase = 'applying';
 		try {
-			const steps = await (planFor as any)(conn, { kind, family, name: name.trim() || undefined, profile, adminKeys, mqtt, wifi, fixedPosition });
+			const steps = await (planFor as any)(conn, { kind, family, name: name.trim() || undefined, profile, adminKeys, mqtt, wifi, fixedPosition, light: light === lightWas ? undefined : light });
 			await (applyPlan as any)(conn, steps, (label: string, i: number, n: number) => (progress = { label, i, n }));
 			const wroteKeys = steps.some((s: any) => s[0] === 'Parent radios may change settings');
 			const result: SetupResult = {
@@ -169,6 +173,13 @@
 				<p class="text-muted-foreground text-xs">{t(progress.label)}…</p>
 			</div>
 		{:else}
+			<label class="flex items-start justify-between gap-3">
+				<span class="grid gap-0.5">
+					<span class="text-sm font-medium">{t('Blinking status light')}</span>
+					<span class="text-muted-foreground text-xs">{t('Shows that the radio is running. Turn it off for a bedroom, or a hidden tracker.')}</span>
+				</span>
+				<Switch bind:checked={light} />
+			</label>
 			<Button size="lg" disabled={!!noNetwork || disabled} onclick={apply}>{t(actionLabel)}</Button>
 		{/if}
 	{/if}

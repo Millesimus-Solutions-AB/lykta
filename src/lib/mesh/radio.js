@@ -54,7 +54,13 @@ export function adminToRadio(myNum, adminBytes) {
 
 // ---- the settings we change, per section
 const patch = {
-  device: ({ role }) => new PBW().varint(1, role).done(),
+  /** light: the blinking status light on or off; undefined leaves it as it is. */
+  device: ({ role, light }) => {
+    const w = new PBW();
+    if (role != null) w.varint(1, role);
+    if (light != null) w.varint(12, light ? 0 : 1);   // led_heartbeat_disabled
+    return w.done();
+  },
   trackerPosition: ({ intervalSecs = 120, minDistance = 25, minIntervalSecs = 30, gpsUpdateSecs = 30 }) => new PBW()
     .varint(1, intervalSecs)          // position_broadcast_secs (max interval while standing still)
     .varint(2, 1)                     // position_broadcast_smart_enabled
@@ -126,6 +132,13 @@ export async function familyPin(psk) {
   return 100000 + ((((h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3]) >>> 0) % 900000);
 }
 
+/** Is the connected radio's blinking status light on? */
+export const statusLight = (conn) => !F.u32(pbDecode(conn.config?.[CFG.device] || new Uint8Array()), 12);
+
+/** The step that turns it on or off, for applyPlan. Nothing else changes. */
+export const planLight = (conn, light) =>
+  [["Status light", admin.setConfig(CFG.device, concat(conn.config[CFG.device] || new Uint8Array(), patch.device({ light })))]];
+
 /** The connected radio's own public key (base64), or null on firmware without public-key security (before 2.5). */
 export function ownPublicKey(conn) {
   const sec = conn.config?.[CFG.security];
@@ -146,9 +159,10 @@ function checkMqttLimits(mqtt) {
 /**
  * Build the list of admin steps for one radio.
  * kind: "tracker" | "gateway" | "radio" (a parent's handheld: channel + radio settings only)
+ * light: the blinking status light on or off; leave out to keep it as it is.
  * fixedPosition: { lat, lon } for a gateway placed by hand (no GPS); null leaves its position settings alone.
  */
-export async function planFor(conn, { kind, family, name, shortName, profile = "battery", adminKeys = [], mqtt, wifi, fixedPosition }) {
+export async function planFor(conn, { kind, family, name, shortName, profile = "battery", adminKeys = [], mqtt, wifi, fixedPosition, light }) {
   const cur = (field) => conn.config[field] || new Uint8Array();
   const curMod = (field) => conn.moduleConfig[field] || new Uint8Array();
   const steps = [];
@@ -161,7 +175,7 @@ export async function planFor(conn, { kind, family, name, shortName, profile = "
     steps.push(["Bluetooth PIN", admin.setConfig(CFG.bluetooth, concat(cur(CFG.bluetooth), patch.bluetoothPin(await familyPin(family.psk))))]);
   if (kind === "tracker") {
     const p = TRACKER_PROFILES[profile] ?? TRACKER_PROFILES.battery;
-    steps.push(["Role", admin.setConfig(CFG.device, concat(cur(CFG.device), patch.device({ role: p.role })))]);
+    steps.push(["Role", admin.setConfig(CFG.device, concat(cur(CFG.device), patch.device({ role: p.role, light })))]);
     steps.push(["Position reporting", admin.setConfig(CFG.position, concat(cur(CFG.position), patch.trackerPosition(p)))]);
     // Let the family's own radios change it later over the mesh (remote admin, public-key signed).
     const keys = adminKeys.map((k) => b64decode(k)).filter((k) => k.length === 32);
@@ -169,7 +183,7 @@ export async function planFor(conn, { kind, family, name, shortName, profile = "
       steps.push(["Parent radios may change settings", admin.setConfig(CFG.security, patch.adminKeys(cur(CFG.security), keys))]);
   }
   if (kind === "gateway") {
-    steps.push(["Role", admin.setConfig(CFG.device, concat(cur(CFG.device), patch.device({ role: ROLE.CLIENT })))]);
+    steps.push(["Role", admin.setConfig(CFG.device, concat(cur(CFG.device), patch.device({ role: ROLE.CLIENT, light })))]);
     if (wifi?.ssid) steps.push(["WiFi", admin.setConfig(CFG.network, concat(cur(CFG.network), patch.wifi(wifi)))]);
     steps.push(["MQTT uplink", admin.setModuleConfig(MOD.mqtt, concat(curMod(MOD.mqtt), patch.mqtt(mqtt)))]);
     // Gateways without GPS: their location is set by hand, so they still show on the family's map.
@@ -178,13 +192,14 @@ export async function planFor(conn, { kind, family, name, shortName, profile = "
       steps.push(["Gateway location", admin.setFixedPosition(fixedPosition)]);
     }
   }
+  if (kind === "radio" && light != null) steps.push(...planLight(conn, light));
   return steps;
 }
 
 /* Settings that must be right for a radio to work at all: compared with what the radio reports back. Other fields are
  * left out, because firmware may adjust them (e.g. the GPS mode on a radio without GPS). */
 const MUST_MATCH = {
-  config: { [CFG.device]: [1], [CFG.network]: [1, 3, 4], [CFG.lora]: [1, 2, 7, 104] },   // role; WiFi on, name, password; preset, region, ignore_mqtt
+  config: { [CFG.device]: [1, 12], [CFG.network]: [1, 3, 4], [CFG.lora]: [1, 2, 7, 104] },   // role, status light; WiFi on, name, password; preset, region, ignore_mqtt
   moduleConfig: { [MOD.mqtt]: [1, 2, 3, 4, 5, 8] },                                  // on, server, login, encryption, topic
 };
 /** Last value of a field as a comparable string; missing equals zero/empty, as in protobuf. */

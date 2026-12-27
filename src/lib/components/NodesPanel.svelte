@@ -11,6 +11,8 @@
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import CircleArrowUp from '@lucide/svelte/icons/circle-arrow-up';
 	import BatteryMedium from '@lucide/svelte/icons/battery-medium';
+	import Lightbulb from '@lucide/svelte/icons/lightbulb';
+	import StatusLightDialog from './setup/StatusLightDialog.svelte';
 	import TrackerProfileDialog from './TrackerProfileDialog.svelte';
 	import { profileOf } from '#lib/profiles.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
@@ -22,6 +24,9 @@
 	let profileFor = $state<string | null>(null);
 	const profileNode = $derived(app.nodes.find((n) => n.id === profileFor) ?? null);
 	let profileOpen = $state(false);
+	let lightFor = $state<string | null>(null);
+	const lightNode = $derived(app.nodes.find((n) => n.id === lightFor) ?? null);
+	let lightOpen = $state(false);
 	const list = $derived(
 		app.nodes.filter((n) => !q || `${n.name} ${n.id} ${n.short_name ?? ''}`.toLowerCase().includes(q.toLowerCase()))
 	);
@@ -123,6 +128,7 @@
 							<BatteryMedium />{t('Battery and updates')}{#if profileOf(n.profile)}<span class="text-muted-foreground ml-auto text-xs">{t(profileOf(n.profile)!.label)}</span>{/if}
 						</Button>
 					{/if}
+					<Button variant="outline" size="sm" class="justify-start" onclick={() => { lightFor = n.id; lightOpen = true; }}><Lightbulb />{t('Status light')}</Button>
 					<div class="grid gap-1.5">
 						<Label>{t('Display name')}</Label>
 						<Input value={n.alias ?? ''} placeholder={n.long_name ?? n.id} onchange={(e) => edit(n.id, { alias: e.currentTarget.value.trim() || null })} />
@@ -147,3 +153,5 @@
 </ul>
 
 {#if profileNode}<TrackerProfileDialog node={profileNode} bind:open={profileOpen} />{/if}
+
+{#if lightNode}<StatusLightDialog node={lightNode} bind:open={lightOpen} />{/if}
