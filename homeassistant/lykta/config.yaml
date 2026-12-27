@@ -1,5 +1,5 @@
 name: Lykta
-version: "0.1.0"
+version: "0.1.1"
 slug: lykta
 description: See where your children, pets and bikes are, using small Meshtastic radios. Private and without subscription.
 url: https://github.com/Millesimus-Solutions-AB/lykta

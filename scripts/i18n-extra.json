@@ -160,5 +160,6 @@
  "The download was damaged. Try again.",
  "This radio's chip doesn't match the firmware.",
  "This radio has no family key. Is it the right one?",
- "This radio has the family key, but it isn't a gateway. Connect your home gateway instead."
+ "This radio has the family key, but it isn't a gateway. Connect your home gateway instead.",
+ "Your family is unknown to this server. It was probably set up on another Lykta server."
 ]

@@ -5,9 +5,12 @@
 1. Start the app and turn on **Show in sidebar**.
 2. Open **Lykta** in the sidebar and choose **Set up my family**. The guide sets up your home gateway and trackers.
 
-You need at least one tracker, and a home gateway: a Meshtastic radio with WiFi that stays at home.
+**You need Home Assistant on an https address, also at home.** To follow the trackers when you're out, it has to be
+reachable from outside too. Only `http://homeassistant.local:8123` isn't enough.
 
-**Open Home Assistant through an address starting with https.** Your family's key is only used on your own phones and
+You also need at least one tracker, and a home gateway: a Meshtastic radio with WiFi that stays at home.
+
+Why https: your family's key is only used on your own phones and
 computers, and browsers only allow that on secure addresses. On `http://homeassistant.local:8123` Lykta shows a message
 instead. The radios are connected by USB or Bluetooth to the phone or computer you use, not to Home Assistant, in Chrome
 or Edge. If the sidebar can't reach a radio, use Lykta on an address of your own (below).
@@ -32,6 +35,11 @@ be administrators.
   often uses 1883. If you change it, change it in the gateway too.
 - **8091** is closed by default. Open it only for a proxy that adds HTTPS, such as the NGINX app. The proxy has to pass
   on WebSockets. Then fill in **Own web address**.
+
+## Groups
+
+Groups, where families pick up each other's trackers, don't work in this app yet. They need every family's gateway on the
+same Lykta server, and here each family has its own.
 
 ## What is stored
 

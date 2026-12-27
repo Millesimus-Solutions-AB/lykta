@@ -12,6 +12,7 @@
 	import { parseGroupLink } from '#lib/mesh/group.js';
 	import type { SetupResult } from './RadioSetup.svelte';
 	import { PROFILE_LIST, type ProfileId } from '#lib/profiles.js';
+	import { groupsWork } from '#lib/site.svelte.js';
 	import NoGatewayNote from '#lib/components/NoGatewayNote.svelte';
 	import GatewayLocation from './GatewayLocation.svelte';
 	import PasswordInput from './PasswordInput.svelte';
@@ -417,6 +418,7 @@
 					{/if}
 					{#if withoutGateway}
 						<NoGatewayNote />
+						{#if groupsWork()}
 						<p class="text-muted-foreground text-sm">{t('To see your trackers, join a group with families that have a gateway. You can add your own at any time under Settings.')}</p>
 						<div class="grid gap-1.5">
 							<Label for="grp">{t('Group link from another family')}</Label>
@@ -429,6 +431,7 @@
 								<p class="text-muted-foreground text-xs">{t("Ask a family in your area that uses Lykta for theirs. No link yet? You can join later.")}</p>
 							{/if}
 						</div>
+						{/if}
 						<div class="phone-actions flex flex-wrap justify-end gap-2">
 							<Button variant="ghost" onclick={startWithoutGateway}>{groupText.trim() ? t('Join and continue') : t('Start without a gateway')}</Button>
 							<Button size="lg" onclick={() => (withoutGateway = false)}>{t('Set up a gateway')}</Button>
@@ -461,7 +464,7 @@
 						<div class="flex items-center gap-2 font-medium"><Footprints class="size-4" />{t('What happens next')}</div>
 						<ul class="text-muted-foreground list-disc space-y-1 pl-5">
 							{#if d.noGateway && !d.gatewayId}
-								<li>{d.group ? t('You join the group when the map opens. Your trackers appear when one of its gateways hears them.') : t('Join a group with other families under Settings. Your trackers appear when one of their gateways hears them.')}</li>
+								<li>{!groupsWork() ? t('Your trackers appear once you have added a home gateway under Settings.') : d.group ? t('You join the group when the map opens. Your trackers appear when one of its gateways hears them.') : t('Join a group with other families under Settings. Your trackers appear when one of their gateways hears them.')}</li>
 							{:else}
 							<li>{t('{names} will appear as soon as the gateway hears them, usually within a few minutes. Taking a tracker outside helps the GPS.', { names: d.trackers.length ? d.trackers.map((k) => k.name).join(t(' and ')) : t('Your trackers') })}</li>
 							{/if}

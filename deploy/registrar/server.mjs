@@ -49,13 +49,15 @@ async function checkFirmware() {
     const rel = (await r.json()).find((x) => !x.draft && !x.prerelease);
     const m = rel && /(\d+\.\d+\.\d+)/.exec(rel.tag_name || '');
     if (m) firmware = { latest: m[1], url: rel.html_url, checkedAt: new Date().toISOString() };
+    return true;
   } catch (e) {
     console.error('firmware check:', e.message);
   }
 }
 for (const check of [checkFirmware, checkGatewayFirmware]) {
-  check();
-  setInterval(check, 6 * 3600_000).unref();
+  // GitHub answers 60 questions an hour per home or server, shared with everything else there: if it says no, ask again soon.
+  const again = async () => void setTimeout(again, (await check()) ? 6 * 3600_000 : 20 * 60_000).unref();
+  void again();
 }
 
 // ---- HTTP
@@ -75,6 +77,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, {
         site: process.env.SITE_URL || null, // public address, when the app is also shown somewhere else
         registration: cfg.registration || atHome,
+        groups: !cfg.fromHome, // other families have their own Home Assistant, so their gateways are never here
         topicPrefix: env.topicPrefix,
         gateway: brokers.main.gateway, // where gateways go before a family is placed (and for hand-made accounts)
       });

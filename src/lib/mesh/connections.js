@@ -55,7 +55,8 @@ class MqttConn extends Conn {
     });
     this.client.on("reconnect", () => this.setStatus("reconnecting"));
     this.client.on("offline", () => this.setStatus("offline"));
-    this.client.on("error", (e) => this.setStatus("error", e.message));
+    this.client.on("error", (e) => this.setStatus("error",
+      /not authorized|bad user ?name/i.test(e.message) ? "Your family is unknown to this server. It was probably set up on another Lykta server." : e.message));
     this.client.on("message", (topic, payload, packet) => {
       const sync = `${this.cfg.topic}/lykta/`;
       if (topic.startsWith(sync)) this.dispatchEvent(new CustomEvent("sync", { detail: { sub: topic.slice(sync.length), payload: new Uint8Array(payload), retained: packet.retain } }));

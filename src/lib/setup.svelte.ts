@@ -3,20 +3,20 @@
 import * as M from './mesh/protocol.js';
 import { t } from './i18n.svelte.js';
 import type { Kind } from './kinds.js';
-import { setPublicSite } from './site.svelte.js';
+import { setServer } from './site.svelte.js';
 import { DEFAULT_BROKER, TOPIC_PREFIX, setupLink, type GroupLink } from './state.svelte.js';
 
 /** Broker address for home gateways: env setting, else this site's host on the TLS port. /api/info can override. */
 export const GATEWAY_MQTT =
 	(import.meta.env.PUBLIC_GATEWAY_MQTT as string) || (typeof location === 'undefined' ? '' : `${location.hostname}:8883`);
 
-export type ServerInfo = { site?: string | null; registration: boolean; topicPrefix: string; gateway: { address: string; tls: boolean } | null };
+export type ServerInfo = { site?: string | null; groups?: boolean; registration: boolean; topicPrefix: string; gateway: { address: string; tls: boolean } | null };
 let infoPromise: Promise<ServerInfo | null> | null = null;
 /** What the hosting server offers (null when the app is served without the Lykta server, e.g. in development). */
 export function serverInfo(): Promise<ServerInfo | null> {
 	infoPromise ??= fetch('api/info', { headers: { accept: 'application/json' } })
 		.then((r) => (r.ok && (r.headers.get('content-type') || '').includes('json') ? r.json() : null))
-		.then((i) => (setPublicSite(i?.site), i))
+		.then((i) => (setServer(i), i))
 		.catch(() => null);
 	return infoPromise;
 }

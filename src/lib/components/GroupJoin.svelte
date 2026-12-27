@@ -3,6 +3,7 @@
 	import { app } from '#lib/state.svelte.js';
 	import { t } from '#lib/i18n.svelte.js';
 	import { toast } from 'svelte-sonner';
+	import { groupsWork } from '#lib/site.svelte.js';
 	import NoGatewayNote from './NoGatewayNote.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -17,7 +18,13 @@
 
 <Dialog.Root open={!!app.pendingGroup} onOpenChange={(o) => !o && close()}>
 	<Dialog.Content class="sm:max-w-sm">
-		{#if !app.canGroup}
+		{#if !groupsWork()}
+			<Dialog.Header>
+				<Dialog.Title>{t("Groups don't work here yet")}</Dialog.Title>
+				<Dialog.Description>{t("In Home Assistant each family has a server of its own, and a group needs everyone's gateway on the same one.")}</Dialog.Description>
+			</Dialog.Header>
+			<Dialog.Footer><Button onclick={close}>{t('OK')}</Button></Dialog.Footer>
+		{:else if !app.canGroup}
 			<Dialog.Header>
 				<Dialog.Title>{t('Set up your family first')}</Dialog.Title>
 				<Dialog.Description>{t('A group connects families that already use Lykta. Finish your own setup on this device, then open the group link again.')}</Dialog.Description>

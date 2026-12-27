@@ -1,5 +1,6 @@
 <script lang="ts">
 	/* First-run checklist: gateway online → a tracker reporting → Home and another place marked. */
+	import { groupsWork } from '#lib/site.svelte.js';
 	import { app } from '#lib/state.svelte.js';
 	import { t } from '#lib/i18n.svelte.js';
 	import { toast } from 'svelte-sonner';
@@ -20,7 +21,7 @@
 	// A gateway with Lykta's firmware reports to the server by itself. Others are only noticed when a radio is heard.
 	const gatewayOk = $derived(app.stats.decoded > 0 || !!app.lyktaGateway?.online || app.nodes.some((n) => n.last_heard));
 	/** Started without a gateway: being in a group takes its place in the list. */
-	const viaGroup = $derived(app.choseNoGateway && app.noGateway);
+	const viaGroup = $derived(app.choseNoGateway && app.noGateway && groupsWork());
 	const firstOk = $derived(viaGroup ? !!app.group : gatewayOk);
 	const tracked = $derived(app.tracked);
 	const trackerOk = $derived(tracked.some((n) => n.pos_time));

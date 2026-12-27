@@ -8,7 +8,7 @@
 	import NoGatewayNote from './NoGatewayNote.svelte';
 	import FirmwareDialog from './setup/FirmwareDialog.svelte';
 	import { groupLink, parseGroupLink } from '#lib/mesh/group.js';
-	import { brokerForLink, knownBroker, linkBase } from '#lib/site.svelte.js';
+	import { brokerForLink, groupsWork, knownBroker, linkBase } from '#lib/site.svelte.js';
 	import { toast } from 'svelte-sonner';
 	import QRCode from 'qrcode';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -69,6 +69,14 @@
 
 <section id="settings-group" class="grid scroll-mt-4 gap-2">
 	<h4 class="font-semibold">{t('Group with other families')}</h4>
+	{#if !groupsWork() && !g}
+		<p class="text-muted-foreground text-xs">
+			{t("Groups let families pick up each other's trackers. That needs everyone's gateway on the same Lykta server, and in Home Assistant each family has a server of its own, so groups don't work here yet.")}
+		</p>
+		{#if newer}
+			<Button variant="outline" onclick={() => (firmware = true)}><CircleArrowUp />{t("Update the gateway's firmware")}</Button>
+		{/if}
+	{:else}
 	{#if !g}
 		<p class="text-sm font-medium">{t("Turn every friend's home into coverage for your child")}</p>
 		<ul class="text-muted-foreground grid gap-1.5 text-xs">
@@ -127,6 +135,7 @@
 			<Button onclick={() => (firmware = true)}><Cpu />{t('Upgrade my gateway')}</Button>
 			{#if g}<Button variant="outline" onclick={() => (leaving = true)}><LogOut />{t('Leave the group')}</Button>{/if}
 		</div>
+	{/if}
 	{/if}
 </section>
 

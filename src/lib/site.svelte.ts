@@ -10,8 +10,14 @@ export const DEFAULT_BROKER =
 	(here ? `${here.protocol === 'https:' ? 'wss' : 'ws'}://${here.host}${here.pathname.replace(/[^/]*$/, '')}mqtt` : '');
 
 let publicSite = $state<string | null>(null);
-/** The server's own public address (https://…), if it has one besides Home Assistant. From /api/info. */
-export const setPublicSite = (url?: string | null) => void (publicSite = url?.replace(/\/+$/, '') || null);
+let groups = $state(!inHomeAssistant);
+/** From /api/info. site: the server's own public address (https://…), if it has one besides Home Assistant. */
+export function setServer(info: { site?: string | null; groups?: boolean } | null) {
+	publicSite = info?.site?.replace(/\/+$/, '') || null;
+	if (info?.groups === false) groups = false;
+}
+/** Groups need the families' gateways on the same server. In the Home Assistant app each family has its own. */
+export const groupsWork = () => groups;
 
 /** No link can open Lykta directly on another device: it has to be pasted into Lykta inside Home Assistant there. */
 export const mustPaste = () => inHomeAssistant && !publicSite;

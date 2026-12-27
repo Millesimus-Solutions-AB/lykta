@@ -56,7 +56,7 @@
 	const lastDirect = $derived(app.ready && !app.profile ? app.lastDirect() : null);
 
 	onMount(() => {
-		if (inHomeAssistant) void serverInfo(); // the address to use in links to other devices
+		void serverInfo(); // whether groups work here, and the address to use in links to other devices
 		return void app.boot();
 	});
 

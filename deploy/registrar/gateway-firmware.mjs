@@ -39,7 +39,7 @@ export async function checkGatewayFirmware() {
     } else {
       const rel = await (await github(`https://api.github.com/repos/${REPO}/releases/latest`, 'application/vnd.github+json')).json();
       id = rel.id;
-      if (id === current) return;
+      if (id === current) return true;
       if (rel.assets.reduce((sum, a) => sum + a.size, 0) > MAX) throw new Error('the release is too large');
       for (const a of rel.assets) found.set(a.name, Buffer.from(await (await github(a.url, 'application/octet-stream')).arrayBuffer()));
     }
@@ -47,6 +47,7 @@ export async function checkGatewayFirmware() {
     files = found;
     current = id;
     console.log(`gateway firmware ${manifest.version} for ${manifest.images.length} boards`);
+    return true;
   } catch (e) {
     console.error('gateway firmware:', e.message); // keep offering what we have
   }

@@ -25,7 +25,15 @@ docker rm -f lykta-test >/dev/null
 
 start -e LYKTA_INGRESS_FROM=0.0.0.0/0 # as if we were Home Assistant, with the same data as before
 check "sidebar shows the page" "$(code localhost:18099/)" 200
-check "sidebar can create a family" "$(sign_up localhost:18099/api/families)" 201
+FAMILY=$(curl -s -X POST -H 'content-type: application/json' -d '{}' localhost:18099/api/families)
+field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" <<<"$FAMILY"; }
+# Listens below the family's own topic, as the gateway does. 27 = logged in and waited in vain, anything else is a refusal.
+login() { local c=0; docker exec lykta-test mosquitto_sub -W 2 -u "$(field username)" -P "$1" -t "$(field topic)/#" >/dev/null 2>&1 || c=$?; echo $c; }
+check "a new family can log in" "$(login "$(field password)")" 27
+check "a wrong password can't" "$([ "$(login wrong)" = 27 ] && echo in || echo refused)" refused
+docker restart -t 5 lykta-test >/dev/null
+for _ in $(seq 30); do curl -fs -o /dev/null localhost:18091/api/healthz && break; sleep 1; done
+check "the family is still there after a restart" "$(login "$(field password)")" 27
 check "live connection" "$(code --http1.1 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
 	-H 'Sec-WebSocket-Key: dGVzdHRlc3R0ZXN0dGVzdA==' -H 'Sec-WebSocket-Protocol: mqtt' localhost:18099/mqtt)" 101
 check "gateway address" "$(curl -s localhost:18099/api/info | grep -o '192.0.2.10:1885')" 192.0.2.10:1885
