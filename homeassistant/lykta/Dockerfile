@@ -7,6 +7,12 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 RUN npm run build && cd deploy/registrar && npm install --omit=dev --no-audit --no-fund
 
+# Memory that is never written to disk (see the file), for the machine it will run on.
+FROM node:22-alpine AS locked
+RUN apk add --no-cache gcc musl-dev
+COPY deploy/registrar/locked.c ./
+RUN gcc -O2 -Wall -Werror -shared -fPIC -I/usr/local/include/node locked.c -o /locked.node
+
 FROM caddy:2-alpine AS caddy
 
 FROM eclipse-mosquitto:2
@@ -14,6 +20,7 @@ RUN apk add --no-cache nodejs
 COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 COPY --from=build /app/build /srv
 COPY --from=build /app/deploy/registrar /app/registrar
+COPY --from=locked /locked.node /app/registrar/
 COPY deploy/mosquitto/mosquitto.conf /app/mosquitto.conf
 COPY homeassistant/lykta/Caddyfile homeassistant/lykta/start.mjs /app/
 ARG BUILD_VERSION=dev

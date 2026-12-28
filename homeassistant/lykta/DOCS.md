@@ -47,8 +47,7 @@ Accounts (a random name and a password hash) in the app's own folder, which is p
 positions: history stays on your phones and computers.
 
 The setup guide may offer to hold on to positions sent while nobody had Lykta open. They stay encrypted, are held in memory
-only and are deleted after 48 hours. The choice is off unless you turn it on, and it isn't offered if Home Assistant's
-computer uses swap on its disk, because memory could then be saved there.
+only, never saved to disk, and deleted after 48 hours. The choice is off unless you turn it on.
 
 ## If something doesn't work
 

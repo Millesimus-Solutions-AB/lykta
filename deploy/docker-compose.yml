@@ -89,7 +89,8 @@ services:
     read_only: true
     cap_drop: [ALL]
     mem_limit: 256m # holds the gateway firmware, about 30 MB, and catch-up, at most 64 MB
-    memswap_limit: 256m # the same as mem_limit: this memory may never be moved to disk
-    ulimits: { core: 0 } # nor saved if it crashes
+    ulimits:
+      memlock: -1 # catch-up locks its memory, so the system never moves it to disk
+      core: 0 # nor saves it if the program crashes
     depends_on:
       mosquitto: { condition: service_started }

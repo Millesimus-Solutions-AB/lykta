@@ -360,7 +360,7 @@ the family turns it on.**
   and when. Not where they were.
 - The next device to open Lykta fetches them, decrypts them and adds them to the history. "Left School" and "arrived at
   Home" get the times they happened, and are listed without alerts.
-- The server offers this only if the computer can't move memory to disk by itself. See
+- The server locks that memory, so the operating system can't move it to disk either. See
   [deploy/README.md](deploy/README.md#catch-up-memory-only).
 - After a restart of the server, it starts again when one of the family's devices opens Lykta.
 

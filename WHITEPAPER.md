@@ -112,9 +112,10 @@ server hold on to its packets:
 
 - **What is held:** the packets exactly as the gateway sent them, encrypted with the channel key, and when they arrived.
   Direct messages encrypted between two radios (`PKI`) are never held.
-- **Where:** in the registrar's memory. It never writes them to disk, and offers this only while the operating system can't
-  either: no swap, or swap that stays in memory. It checks every minute and drops everything if that changes. Core dumps
-  are off.
+- **Where:** in the registrar's memory. It never writes them to disk, and holds them in memory locked with `mlock`, so the
+  operating system can't swap them out either. That memory is left out of core dumps. If the system allows no locked memory,
+  this isn't offered. As with every packet the server relays, short-lived copies pass through ordinary memory on the way in
+  and out; hibernating the server or snapshotting its memory would save everything in it.
 - **How long:** 48 hours by default. Deleted (and overwritten) when too old, at once when the family turns it off, and gone
   when the server restarts.
 - **Who can fetch them:** only the family's own broker account, through topics below its own (`lykta/want`,

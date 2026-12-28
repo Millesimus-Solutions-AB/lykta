@@ -115,19 +115,17 @@ Families can choose to have their encrypted packets held for up to 48 hours, so 
 Lykta open aren't lost. It is off for every family until they turn it on. The registrar holds the packets in its own memory
 and never writes them to disk: at most 2 MB per family and 64 MB in all, oldest deleted first.
 
-A computer can move memory to disk by itself (swap). So the app offers catch-up only while that can't happen, checks it
-every minute, and drops everything if it changes. One of these is enough:
+A computer can move memory to disk by itself (swap). The registrar prevents that: it asks the system for memory that is
+locked against it (`mlock`, in `registrar/locked.c`) and left out of crash dumps, and holds the packets and their times
+only there. Nothing has to be set up on the server, and swap can stay on. If the system doesn't allow any locked memory,
+catch-up isn't offered; `docker compose logs registrar` says which it is.
 
-- the server has no swap, or only compressed memory (zram) without a file behind it, or
-- Docker can enforce `memswap_limit` (most servers with cgroup v2; not Raspberry Pi OS by default).
-
-`docker compose logs registrar` says why if it isn't offered. Raspberry Pi OS lets zram overflow to a file on the SD card.
-Hibernation, and snapshots of a virtual machine that include its memory, also save memory to disk: avoid them.
+Hibernation, and snapshots of a virtual machine that include its memory, save all memory to disk, also this: avoid them.
 
 Set `CATCH_UP_HOURS` in `.env` to change the 48 hours, or to `0` to not offer it.
 
-To test the server side: `CATCH_UP_TESTING=1 MQTT_URL=… ADMIN_PASSWORD=… node --test registrar/catchup.test.mjs`, against a
-broker of its own. Never set `CATCH_UP_TESTING` on a real server: it skips the swap check.
+To test the server side, build `locked.node` (the command is in `registrar/locked.c`) and run
+`MQTT_URL=… ADMIN_PASSWORD=… node --test catchup.test.mjs` in `registrar/`, against a broker of its own.
 
 ## Backups and restore
 

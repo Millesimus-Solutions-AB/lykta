@@ -30,3 +30,6 @@ vite.config.ts.timestamp-*
 # Local tool settings, and old screenshots
 /.claude
 /docs/screenshots
+
+# Built from deploy/registrar/locked.c
+*.node
