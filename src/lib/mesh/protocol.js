@@ -148,6 +148,13 @@ async function aesCtr(keyB64, id, from, data) {
 const PORT = { TEXT: 1, POSITION: 3, NODEINFO: 4, ROUTING: 5, ADMIN: 6, TELEMETRY: 67 };
 const nodeId = (num) => "!" + (num >>> 0).toString(16).padStart(8, "0");
 
+/** Speed (m/s) and direction (degrees) from the tracker's GPS. The firmware sends whole km/h and 1/100000 degrees, whatever
+ * the protobuf comments say (GPS.cpp, lookForLocation). A direction of exactly 0 means it hasn't got one. */
+function gpsMotion(p) {
+  const kmh = F.u32(p, 15), track = F.u32(p, 16);
+  return { speed: kmh == null ? null : kmh / 3.6, heading: track ? track / 1e5 % 360 : null };
+}
+
 function parseData(data) {
   const port = F.u32(data, 1), pl = F.bytes(data, 2) || new Uint8Array();
   if (port === PORT.POSITION) {
@@ -157,7 +164,7 @@ function parseData(data) {
     if (lat == null || lon == null) return { type: F.u32(data, 3) ? "position-request" : null };
     return { type: "position", data: {
       lat: lat * 1e-7, lon: lon * 1e-7, alt: F.i32(p, 3), time: F.u32(p, 4) || F.u32(p, 7),
-      speed: F.u32(p, 15), sats: F.u32(p, 19), precision_bits: F.u32(p, 23) }, sent: F.u32(p, 4) || F.u32(p, 7) };
+      ...gpsMotion(p), sats: F.u32(p, 19), precision_bits: F.u32(p, 23) }, sent: F.u32(p, 4) || F.u32(p, 7) };
   }
   if (port === PORT.NODEINFO) {
     const u = pbDecode(pl);
@@ -331,7 +338,8 @@ function positionRequest({ from, to, channel, hopLimit = 3 }) {
 
 const payloads = {
   position: (p) => new PBW().sfixed32(1, Math.round(p.lat * 1e7)).sfixed32(2, Math.round(p.lon * 1e7))
-    .varint(3, p.alt != null ? Math.round(p.alt) : null).fixed32(4, p.time).varint(15, p.speed)
+    .varint(3, p.alt != null ? Math.round(p.alt) : null).fixed32(4, p.time).varint(15, p.speed != null ? Math.floor(p.speed * 3.6) : null)
+    .varint(16, p.heading != null ? Math.round(p.heading * 1e5) : null)
     .varint(19, p.sats).varint(23, p.precision_bits ?? 32).done(),
   nodeinfo: (u) => new PBW().string(1, u.id).string(2, u.long_name).string(3, u.short_name).varint(5, u.hw).done(),
   telemetry: (d) => new PBW().fixed32(1, d.time).msg(2, new PBW().varint(1, d.battery).float(2, d.voltage)

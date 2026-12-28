@@ -532,6 +532,9 @@ class Tracker extends EventTarget {
       heading = bearing(from.lat, from.lon, lat, lon);
       n.heading_from = { lat, lon };
     }
+    // Better: the direction from the tracker's own GPS, which is the way it was going right then. Between two reports a
+    // street can bend several times. At a crawl the GPS direction is only noise.
+    if (d.heading != null && speed >= 0.8) heading = d.heading;
     const p = { node: n.id, t, lat, lon, alt: d.alt ?? null, speed, heading, sats: d.sats ?? null,
       snr: pkt.snr ?? null, rssi: pkt.rssi ?? null, hops: pkt.hops ?? null, battery: n.battery ?? null };
     this.db.transaction("positions", "readwrite").objectStore("positions").add(p);
