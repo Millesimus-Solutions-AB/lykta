@@ -27,7 +27,9 @@ export function isOlder(version: string, latest: string) {
 	const a = parts(version), b = parts(latest);
 	if (a.length < 3 || b.length < 3) return false;
 	for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] < b[i];
-	return false;
+	// Same Meshtastic version: Lykta's own builds of it are numbered (2.7.26.lykta2).
+	const build = (v: string) => +(/lykta(\d+)/.exec(v)?.[1] ?? NaN);
+	return build(version) < build(latest); // false when either isn't Lykta's
 }
 export const shortVersion = (v: string) => parts(v).join('.') || v;
 

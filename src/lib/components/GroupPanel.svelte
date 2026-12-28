@@ -4,6 +4,7 @@
 	import { t } from '#lib/i18n.svelte.js';
 	import { ago } from '#lib/format.js';
 	import { registerGroup } from '#lib/setup.svelte.js';
+	import { isOlder } from '#lib/firmware.svelte.js';
 	import { firmwareRelease } from '#lib/flash.js';
 	import NoGatewayNote from './NoGatewayNote.svelte';
 	import FirmwareDialog from './setup/FirmwareDialog.svelte';
@@ -28,7 +29,7 @@
 	let firmware = $state(false);
 	let offered = $state<string | null>(null);
 	firmwareRelease().then((r) => (offered = r?.version ?? null));
-	const newer = $derived(!!gw && !!offered && gw.version !== offered);
+	const newer = $derived(!!gw && !!offered && isOlder(gw.version, offered));
 	let busy = $state(false);
 	let pasted = $state('');
 	let share = $state(false);
