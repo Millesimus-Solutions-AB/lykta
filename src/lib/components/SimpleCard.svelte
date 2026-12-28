@@ -3,7 +3,7 @@
 	 * Warnings only when they matter (no recent position, low battery, movement alarm). */
 	import { app } from '#lib/state.svelte.js';
 	import { t, tb } from '#lib/i18n.svelte.js';
-	import { ago, clock, when, dur, freshness, movement } from '#lib/format.js';
+	import { ago, clock, when, dur, freshness, movement, shownColor, quietText } from '#lib/format.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Progress } from '#lib/components/ui/progress/index.js';
 	import { KINDS, kindOf } from '#lib/kinds.js';
@@ -16,6 +16,7 @@
 	import Navigation from '@lucide/svelte/icons/navigation';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import BatteryLow from '@lucide/svelte/icons/battery-low';
+	import WifiOff from '@lucide/svelte/icons/wifi-off';
 	import Siren from '@lucide/svelte/icons/siren';
 
 	let { n }: { n: any } = $props();
@@ -35,7 +36,9 @@
 		if (trip?.from && trip.start) return { icon: Navigation, text: t('Left {place} {ago}', { place: trip.from, ago: ago(trip.start, app.now) }), bad: false };
 		return { icon: Navigation, text: movement(n, app.now).label, bad: false };
 	});
-	const arrives = $derived(trip?.dest && trip.eta_s != null && fresh !== 'stale' && !n.zone_name ? trip.eta_s : null);
+	// Counted from the last position, so it doesn't slide forward while the tracker is quiet. Not shown once it has passed.
+	const left = $derived(trip?.eta_s != null ? n.pos_time + trip.eta_s - app.now : -1);
+	const arrives = $derived(trip?.dest && left > 0 && fresh !== 'stale' && !n.zone_name ? left : null);
 </script>
 
 <div
@@ -46,7 +49,7 @@
 	<div class="flex items-center gap-3.5">
 		<button
 			class="grid size-14 shrink-0 place-items-center rounded-full text-lg font-bold text-white shadow"
-			style="background:{n.color}"
+			style="background:{shownColor(n, fresh)}"
 			onclick={() => app.follow(n.id)}
 			aria-label={t('Show {name} on the map', { name: n.name })}
 		>
@@ -72,6 +75,12 @@
 			</p>
 		</div>
 	</div>
+
+	{#if n.pos_time && fresh !== 'fresh'}
+		<p class="bg-muted text-muted-foreground mt-3 flex items-start gap-2 rounded-lg px-2.5 py-2 text-sm">
+			<WifiOff class="mt-0.5 size-4 shrink-0" />{quietText(n, app.now)}
+		</p>
+	{/if}
 
 	{#if arrives != null}
 		<div class="mt-3.5">

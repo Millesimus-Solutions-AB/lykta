@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { app } from '#lib/state.svelte.js';
 	import { t, tb } from '#lib/i18n.svelte.js';
-	import { ago, ahead, clock, when, dist, dur, kmh, compass, freshness, movement } from '#lib/format.js';
+	import { ago, ahead, clock, when, dist, dur, kmh, compass, freshness, movement, shownColor, quietText } from '#lib/format.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Progress } from '#lib/components/ui/progress/index.js';
@@ -22,6 +22,7 @@
 	import PawPrint from '@lucide/svelte/icons/paw-print';
 	import Move from '@lucide/svelte/icons/move';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
+	import WifiOff from '@lucide/svelte/icons/wifi-off';
 	import Siren from '@lucide/svelte/icons/siren';
 	import { KINDS, kindOf } from '#lib/kinds.js';
 	import PingButton from '#lib/components/PingButton.svelte';
@@ -35,7 +36,9 @@
 	const mv = $derived(movement(n, app.now));
 	const following = $derived(app.followId === n.id);
 	const trip = $derived(n.trip);
-	const etaClock = $derived(trip?.eta_s != null ? clock(app.now + trip.eta_s) : null);
+	// Counted from the last position, so it doesn't slide forward while the tracker is quiet. Not shown once it has passed.
+	const left = $derived(trip?.eta_s != null && fresh !== 'stale' ? n.pos_time + trip.eta_s - app.now : -1);
+	const etaClock = $derived(left > 0 ? clock(app.now + left) : null);
 	const kind = $derived(KINDS[kindOf(n)]);
 	const signalQuality = $derived(n.snr == null ? null : n.snr > 5 ? 'good' : n.snr > -5 ? 'ok' : 'weak');
 
@@ -53,7 +56,7 @@
 	<div class="flex items-start gap-3">
 		<button
 			class="grid size-11 shrink-0 place-items-center rounded-full text-sm font-bold text-white shadow"
-			style="background:{n.color}"
+			style="background:{shownColor(n, fresh)}"
 			onclick={() => app.follow(n.id)}
 			aria-label={t('Show {name} on the map', { name: n.name })}
 		>
@@ -94,6 +97,12 @@
 		</div>
 	</div>
 
+	{#if n.pos_time && fresh !== 'fresh'}
+		<p class="bg-muted text-muted-foreground mt-3 flex items-start gap-1.5 rounded-lg px-2.5 py-2 text-xs">
+			<WifiOff class="mt-px size-3.5 shrink-0" />{quietText(n, app.now)}
+		</p>
+	{/if}
+
 	{#if n.guard_alarm}
 		<div class="border-destructive/40 bg-destructive/10 mt-3 grid gap-2 rounded-lg border p-2.5 text-sm">
 			<p class="text-destructive flex items-start gap-1.5 font-medium">
@@ -123,7 +132,7 @@
 			<div class="text-muted-foreground mt-1.5 text-xs">
 				{#if trip.dest && trip.dist_m != null}
 					{t('{dist} left', { dist: dist(trip.dist_m) })}
-					{#if etaClock}· {@html tb('arrives ~**{time}** ({dur})', { time: etaClock, dur: dur(trip.eta_s) })}{/if}
+					{#if etaClock}· {@html tb('arrives ~**{time}** ({dur})', { time: etaClock, dur: dur(left) })}{/if}
 				{:else if trip.start}
 					{t('Out for {dur}', { dur: dur(app.now - trip.start) })}
 				{/if}

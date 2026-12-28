@@ -2,10 +2,10 @@
 	import { KINDS, kindOf } from '#lib/kinds.js';
 	/** Where the map opens before any positions are known: Majorna, Gothenburg. */
 	const DEFAULT_VIEW = { center: [57.6905, 11.925] as [number, number], zoom: 14 }; // Majorna, Gothenburg
-	import { onMount, onDestroy, untrack } from 'svelte';
+	import { onMount, onDestroy, untrack, mount, unmount, flushSync } from 'svelte';
 	import { app } from '#lib/state.svelte.js';
 	import { t, i18n } from '#lib/i18n.svelte.js';
-	import { ago } from '#lib/format.js';
+	import { ago, freshness, shownColor } from '#lib/format.js';
 	import { buildCoverage, classify, median, reliability, samples, confidence, FEW_SAMPLES, COVERAGE_COLORS, type CoverageCell, type CoverageClass } from '#lib/coverage.js';
 	import X from '@lucide/svelte/icons/x';
 
@@ -28,8 +28,20 @@
 	const ZONE_COLORS: Record<string, string> = { home: '#30a46c', school: '#3e63dd', activity: '#f76b15', other: '#71717a' };
 	const esc = (s: string) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 	const initials = (n: any) => esc((n.alias || n.short_name || n.long_name || n.id).slice(0, 2).toUpperCase());
-	// People get their initials, pets and things an emoji (the colour still tells them apart).
-	const badge = (n: any) => KINDS[kindOf(n)].emoji || initials(n);
+	// People get their initials, pets and things the same icon as on their card (the colour still tells them apart).
+	const icons = new Map<string, string>();
+	function badge(n: any) {
+		const kind = kindOf(n);
+		if (kind === 'person') return initials(n);
+		if (!icons.has(kind)) {
+			const target = document.createElement('div');
+			const c = mount(KINDS[kind].icon, { target, props: { size: 22, strokeWidth: 2.5 } });
+			flushSync();
+			icons.set(kind, target.querySelector('svg')?.outerHTML ?? '');
+			unmount(c);
+		}
+		return icons.get(kind);
+	}
 
 	function midnight() {
 		const d = new Date();
@@ -38,13 +50,14 @@
 	}
 
 	function trackedIcon(n: any) {
-		const age = app.now - (n.pos_time || 0);
-		const moving = (n.speed ?? 0) > 0.5 && age < 180;
-		const html = `<div class="lykta-marker ${n.stale ? 'lykta-stale' : ''} ${n.guard_alarm ? 'lykta-alarm' : ''}" style="--c:${n.color};width:34px;height:34px">
-			${age < 45 && !n.stale ? '<div class="lykta-pulse"></div>' : ''}
+		const age = app.now - (n.pos_time || 0), fresh = freshness(n, app.now);
+		const moving = (n.speed ?? 0) > 0.5 && fresh === 'fresh';
+		const html = `<div class="lykta-marker ${n.guard_alarm ? 'lykta-alarm' : ''}" style="--c:${n.color};width:38px;height:38px">
+			${age < 45 && fresh === 'fresh' ? '<div class="lykta-pulse"></div>' : ''}
 			${moving && n.heading != null ? `<div class="lykta-arrow" style="transform:rotate(${Math.round(n.heading)}deg)"></div>` : ''}
-			<div class="lykta-dot ${KINDS[kindOf(n)].emoji ? 'lykta-emoji' : ''}" style="background:${n.color}">${badge(n)}</div></div>`;
-		return L.divIcon({ html, className: '', iconSize: [34, 34], iconAnchor: [17, 17] });
+			<div class="lykta-dot" style="background:${shownColor(n, fresh)}">${badge(n)}</div>
+			${fresh === 'fresh' ? '' : `<div class="lykta-ago">${esc(ago(n.pos_time, app.now))}</div>`}</div>`;
+		return L.divIcon({ html, className: '', iconSize: [38, 38], iconAnchor: [19, 19] });
 	}
 	const nodeIcon = () => L.divIcon({ html: '<div class="lykta-node"></div>', className: '', iconSize: [12, 12], iconAnchor: [6, 6] });
 
@@ -121,7 +134,7 @@
 		for (const z of app.zones) {
 			const c = ZONE_COLORS[z.kind] || ZONE_COLORS.other;
 			L.circle([z.lat, z.lon], { radius: z.radius, color: c, weight: 2, fillOpacity: 0.08, interactive: false })
-				.bindTooltip(esc(z.name), { permanent: true, direction: 'center', className: 'lykta-zone-label' })
+				.bindTooltip(esc(z.name), { permanent: true, direction: 'center', className: 'lykta-zone-label', pane: 'zoneNames' })
 				.addTo(zoneLayer);
 			if (editing) {
 				const h = L.marker([z.lat, z.lon], {
@@ -263,6 +276,7 @@
 			})
 		};
 		layers.Map.addTo(map);
+		map.createPane('zoneNames').style.zIndex = '550'; // over the places, behind the trackers (600)
 		addControls();
 		zoneLayer = L.layerGroup().addTo(map);
 		historyLayer = L.layerGroup().addTo(map);

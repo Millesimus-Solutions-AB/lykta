@@ -114,6 +114,8 @@ export default {
 	Following: 'Följer',
 	Follow: 'Följ',
 	'Show on map': 'Visa på kartan',
+	'Last heard {ago}. The map shows where it was then.': 'Hördes senast {ago}. Kartan visar var den var då.',
+	'Heard {ago}, but without a position. The map shows where it was {pos}.': 'Hördes {ago}, men utan position. Kartan visar var den var {pos}.',
 	'Movement alarm on': 'Rörelselarm på',
 	'not yet': 'inte än',
 	'No recent position': 'Ingen ny position',

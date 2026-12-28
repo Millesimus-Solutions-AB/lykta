@@ -56,13 +56,32 @@ export function compass(deg: number | null | undefined) {
 	return t(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8]);
 }
 
-/** Freshness of a position: 'fresh' | 'aging' | 'stale'. */
+/** How long a tracker may be silent before it is shown as quiet (s): about two reports missed in a row. How often one
+ * reports depends on its profile (TRACKER_PROFILES in mesh/radio.js), and standing still it is only every 10 minutes. */
+function quietAfter(n: any) {
+	if (n.zone != null) return 25 * 60;
+	if ((n.speed ?? 0) <= 0.5) return 12 * 60;
+	return ({ longlife: 12, twoway: 3, search: 3 }[n.profile as string] ?? 4) * 60;
+}
+
+/** Freshness of a position: 'fresh', 'aging' (quiet: reports are missing) or 'stale' (nothing for a long time). */
 export function freshness(n: any, now: number, staleMin = 15) {
 	if (n.stale) return 'stale';
 	const age = now - (n.pos_time || 0);
-	if (age < 120) return 'fresh';
-	if (n.zone != null) return age < 3 * staleMin * 60 ? 'fresh' : 'aging'; // stationary in a zone reports rarely
-	return age < staleMin * 60 ? 'aging' : 'stale';
+	if (age < quietAfter(n)) return 'fresh';
+	return n.zone != null || age < staleMin * 60 ? 'aging' : 'stale';
+}
+
+/** A tracker's colour on the map and its card: greyish when quiet, grey when nothing has been heard for a long time. */
+export const shownColor = (n: any, fresh: string) =>
+	!n.pos_time || fresh === 'fresh' ? n.color : fresh === 'aging' ? `color-mix(in srgb, ${n.color} 25%, #85858d)` : '#71717a';
+
+/** For a quiet tracker: when it was last heard. The radio itself can be heard without having a GPS position. */
+export function quietText(n: any, now: number) {
+	const pos = ago(n.pos_time, now);
+	return n.last_heard - n.pos_time > 120
+		? t('Heard {ago}, but without a position. The map shows where it was {pos}.', { ago: ago(n.last_heard, now), pos })
+		: t('Last heard {ago}. The map shows where it was then.', { ago: pos });
 }
 
 /** How someone is moving. Trackers report about every 1–2 minutes while moving (battery saver), so this is an
@@ -83,7 +102,7 @@ export function movement(n: any, now: number) {
 	const still = what === 'person' ? 'Stopped' : what === 'pet' ? 'Resting' : what === 'bike' ? 'Parked' : 'Still';
 	if (!kind) return { mode: 'still', label: t(still), current: true };
 	if (age <= 240) return { mode: kind[0], label: t(kind[1]), current: true };
-	const min = Math.round(age / 60);
+	const min = Math.floor(age / 60); // like ago()
 	return { mode: kind[0], label: t(`Was ${kind[1].toLowerCase()} {min} min ago`, { min }), current: false };
 }
 

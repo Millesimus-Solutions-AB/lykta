@@ -127,7 +127,7 @@
 	border-left: 6px solid transparent;
 	border-right: 6px solid transparent;
 	border-bottom: 9px solid var(--c);
-	transform-origin: 6px 28px;
+	transform-origin: 6px 30px;
 }
 .lykta-pulse {
 	position: absolute;
@@ -146,12 +146,19 @@
 		box-shadow: 0 0 0 8px rgb(229 72 77 / 0.45);
 	}
 }
-.lykta-dot.lykta-emoji {
-	font-size: 16px;
-}
-.lykta-stale .lykta-dot {
-	filter: grayscale(0.8);
-	opacity: 0.7;
+/* Under a tracker that has gone quiet: how old its position is. */
+.lykta-ago {
+	position: absolute;
+	top: calc(100% + 3px);
+	left: 50%;
+	transform: translateX(-50%);
+	padding: 2px 6px;
+	border-radius: 9999px;
+	background: #3f3f46;
+	color: white;
+	font: 600 11px/1.2 var(--font-sans);
+	white-space: nowrap;
+	box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
 }
 @keyframes lykta-pulse {
 	from {
