@@ -71,7 +71,7 @@ Whoever has it can read the family's positions. It never leaves the family's rad
 - Other families' radios relay these packets but cannot decrypt them.
 
 **Known property:** Meshtastic channel encryption has **no message authentication**. Anyone holding the key can
-forge packets, and some bits of a ciphertext could be altered without detection. Lykta treats positions as
+forge packets, and a ciphertext can be altered without detection, also by someone without the key (see 8). Lykta treats positions as
 "what the family's radios report", not as signed evidence.
 
 ### 3.2 From gateway to browser
@@ -82,8 +82,10 @@ forge packets, and some bits of a ciphertext could be altered without detection.
 - Browsers connect to the broker over **WebSockets inside TLS** (`wss://<domain>/mqtt`), terminated by Caddy with a
   Let's Encrypt certificate.
 - Gateways connect over **MQTT with TLS** on port 8883, with the same certificate. A plain listener on 1883 exists for
-  boards that can't do TLS. It can be bound to localhost only (`MQTT_PLAIN_BIND`). Over 1883 the broker password
-  travels in clear text, but the payload is still channel-encrypted.
+  boards that can't do TLS. It answers only on the server itself unless the operator opens it (`MQTT_PLAIN_BIND`), or on
+  the home network when Lykta runs at home. Over 1883 the broker password travels in clear text, but the payload is
+  still channel-encrypted.
+- Meshtastic's firmware encrypts the connection to 8883 but **does not check who issued the certificate** (see 8).
 - The browser decrypts with **WebCrypto** (AES-CTR). The key never leaves the device's JavaScript context.
 - The gateway's family channel also has **downlink** on, for "Ask for position now" from anywhere: the browser
   encrypts a position request with the channel key, as a radio would, and publishes it to the family's topic. The
@@ -139,7 +141,8 @@ Families can lend each other their gateways. The group link (key in the URL frag
   app sends it the group's topic, the sealing key and the node numbers to pass on, as a retained message on the family's
   own topic, sealed with a key derived from the family key. It keeps them in memory only. It sees that a listed tracker
   is near, not where: it never gets the other families' keys. Everything a listed tracker sends is passed on, since the
-  gateway can't tell a position from a message.
+  gateway can't tell a position from a message. The app only installs this firmware if Lykta's signing key (Ed25519) has
+  signed it, so neither the server nor someone who gets into the place it is published can slip in another program.
 - **Permissions:** the gateway has one connection, with the family's login, so every family may *send* to any group's
   packet topic but not listen to it. Group names are random and unsealed data is thrown away, so this lets someone who
   knows a group's name send noise, not read or forge anything.
@@ -158,7 +161,10 @@ There is no sign-up and no login. The family's "login" is the channel key togeth
 - **Registrar** (`POST /api/families`) creates a random topic `msh/fam/<slug>` (10 base32 characters, about 50 bits)
   and a broker user with a random 192-bit password. It takes no input: no name, no e-mail, no phone number.
 - The account lives only inside Mosquitto's dynamic-security file, as a username and a salted password hash.
-- **Rate limits** (5 per IP per hour, 200 per day, configurable) live **in memory only**. No IP addresses are written.
+- **Rate limits:** 5 per IP per hour, **in memory only**: no IP addresses are written. For the whole server, 200 per day
+  and 2,000 in all (configurable); the day's count is kept in the broker's account file, so a restart doesn't reset it.
+- **Accounts that are never used** are removed after 7 days. Until an account's first message, the file also holds the day
+  it was made, and the registrar listens for that message without looking at its content. The date is then deleted.
 - `/api/firmware` returns the latest stable Meshtastic version, fetched from GitHub by the server, so browsers don't
   contact GitHub themselves.
 
@@ -191,7 +197,7 @@ Each family gets a **role** whose ACL allows publish, subscribe and unsubscribe 
 - **Logging**: Mosquitto logs errors and warnings only, with `connection_messages false`, so there is no record of
   who connected when. Caddy keeps no access log in the default config.
 - **Host** (`bootstrap-server.sh`):
-  - `ufw` allows 22, 80, 443 (TCP and UDP for HTTP/3), 8883 and 1883 (close 1883 if every gateway uses TLS)
+  - `ufw` allows 22, 80, 443 (TCP and UDP for HTTP/3), and 8883
   - `fail2ban` for SSH
   - unattended security upgrades
   - weekly image rebuilds
@@ -269,10 +275,20 @@ Others outside the server:
   flow is planned.
 - **No forward secrecy.** One long-lived channel key protects all past and future packets. Someone who records
   ciphertext today and gets the key later can decrypt it all.
-- **Unauthenticated radio packets** (see 3.1): anyone with the key can inject fake positions.
-- **Registration is open.** Anyone can create (empty) accounts up to the rate limits. Accounts can be listed and
-  removed with `scripts/family.sh`.
+- **Unauthenticated radio packets** (see 3.1): anyone with the key can inject fake positions. Someone in radio range
+  **without** the key can also move one: if they can guess roughly where a tracker is, such as at home or at school, they
+  can alter its packet so that the app shows a place they chose. This has been demonstrated. It can't be fixed in the app,
+  because Meshtastic's channel encryption has nothing to check a packet against.
+- **A member can disturb a group** (see 3.5). All members share one login and key, so one of them can publish made-up
+  tracker lists, which can hide new families and make gateways pass on needless packets. Leaving a group doesn't shut
+  anyone out: for that, the others make a new group. Only share a group link with families you trust.
+- **Registration is open** by default. Anyone can create accounts up to the limits (4.1), and someone with many addresses
+  could fill them, so that new families are refused until unused accounts are removed. Existing families are not affected.
+  Accounts can be listed and removed with `scripts/family.sh`, and registration can be closed.
 - **Plain MQTT on 1883**, if enabled, exposes the gateway's broker password to anyone on the path.
+- **Gateways don't verify the server on 8883.** An attacker who controls the network between a gateway and the server can
+  present any certificate and capture the gateway's broker login. With it they can disturb the family's connection and
+  see packet headers, but not positions or synced data, which are encrypted with the family key.
 - **Gateway downlink** lets anyone who can publish to the family's topic (the family's devices, and whoever runs the
   server) make the gateway transmit. Without the channel key they can't write new packets the radios accept, but they
   could replay old ciphertext or use up the gateway's airtime. Admin commands are not affected: they are public-key

@@ -3,15 +3,37 @@
 import * as M from './mesh/protocol.js';
 
 export type FirmwareImage = { hw: number; chip: string; name: string; tested: boolean; file: string; size: number; sha256: string };
-export type FirmwareRelease = { version: string; upstream: string; address: number; images: FirmwareImage[] };
+/** refused: it isn't signed by us, so nothing in it is used. */
+export type FirmwareRelease = { version: string; upstream: string; address: number; images: FirmwareImage[]; refused?: boolean };
+
+/** Public keys (Ed25519) that sign the firmware's list of programs: see Signing in the lykta-firmware repository. The list comes from
+ * the same place as the programs, so its checksums alone only show that nothing was damaged on the way. */
+const KEYS = ['Ipqle37RJ196oKmM9mFDMTbufq2nwhvee6CpqLocNK8='];
+
+/** The list, if one of the keys signed exactly these bytes. */
+export async function openManifest(bytes: Uint8Array<ArrayBuffer>, signature: Uint8Array<ArrayBuffer>, keys = KEYS): Promise<FirmwareRelease | null> {
+	for (const k of keys) {
+		const key = await crypto.subtle.importKey('raw', Uint8Array.from(atob(k), (c) => c.charCodeAt(0)), 'Ed25519', false, ['verify']);
+		if (await crypto.subtle.verify('Ed25519', key, signature, bytes)) return JSON.parse(new TextDecoder().decode(bytes));
+	}
+	return null;
+}
+
 
 let releasePromise: Promise<FirmwareRelease | null> | null = null;
 /** The firmware this site offers. */
 export function firmwareRelease(): Promise<FirmwareRelease | null> {
-	releasePromise ??= fetch('api/gateway-firmware/manifest.json', { cache: 'no-cache' })
-		.then((r) => (r.ok && (r.headers.get('content-type') || '').includes('json') ? r.json() : null))
-		.catch(() => null);
+	releasePromise ??= loadRelease().catch(() => null);
 	return releasePromise;
+}
+
+async function loadRelease(): Promise<FirmwareRelease | null> {
+	const [list, sig] = await Promise.all(['manifest.json', 'manifest.json.sig'].map((f) => fetch(`api/gateway-firmware/${f}`, { cache: 'no-cache' })));
+	if (!list.ok || !(list.headers.get('content-type') || '').includes('json')) return null;
+	// Browsers too old to know this kind of signature refuse too.
+	const release = sig.ok ? await openManifest(new Uint8Array(await list.arrayBuffer()), new Uint8Array(await sig.arrayBuffer())).catch(() => null) : null;
+	if (!release) console.warn("gateway firmware: the signature is missing or isn't ours");
+	return release ?? { version: '', upstream: '', address: 0, images: [], refused: true };
 }
 
 export async function downloadImage(img: FirmwareImage): Promise<Uint8Array> {

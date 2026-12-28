@@ -54,8 +54,8 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?run scripts/setup-env.sh first}
     ports:
       - "8883:8883"
-      # Plain MQTT for gateways. Set MQTT_PLAIN_BIND=127.0.0.1 in .env to close it.
-      - "${MQTT_PLAIN_BIND:-0.0.0.0}:1883:1883"
+      # Plain MQTT sends the login unencrypted, so only this machine reaches it. See MQTT_PLAIN_BIND in .env.example.
+      - "${MQTT_PLAIN_BIND:-127.0.0.1}:1883:1883"
     volumes:
       - ./mosquitto/entrypoint.sh:/entrypoint.sh:ro
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
@@ -85,6 +85,9 @@ services:
       GATEWAY_TLS: ${GATEWAY_TLS:-true}
       DOMAIN: ${DOMAIN}
       BROKERS: ${BROKERS:-}
+      MAX_FAMILIES_TOTAL: ${MAX_FAMILIES_TOTAL:-2000}
+      MAX_FAMILIES_PER_DAY: ${MAX_FAMILIES_PER_DAY:-200}
+      UNUSED_DAYS: ${UNUSED_DAYS:-7}
       # Families can choose to have packets kept for this long, in memory only (registrar/catchup.mjs). 0: not offered.
       CATCH_UP_HOURS: ${CATCH_UP_HOURS:-48}
     read_only: true

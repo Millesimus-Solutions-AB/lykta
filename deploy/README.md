@@ -9,7 +9,7 @@ broker only forwards them.
 browsers ──443─▶ Caddy  ── /       static app (HTTPS, automatic Let's Encrypt certificate)     │
                │        ── /mqtt   ──▶ Mosquitto :9001 (WebSockets, internal)                  │
                │        ── /api/*  ──▶ registrar :8080 (family accounts, firmware check)       │
-gateways ─8883─▶ Mosquitto (MQTT over TLS, same certificate)  ·  1883 plain MQTT (optional)     │
+gateways ─8883─▶ Mosquitto (MQTT over TLS, same certificate)  ·  1883 plain MQTT (off)          │
                └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -25,10 +25,13 @@ gateways ─8883─▶ Mosquitto (MQTT over TLS, same certificate)  ·  1883 pla
   another family's gateway by using the same device name (`mosquitto/own_names.c`).
 - **HTTPS everywhere**, HSTS, a strict content security policy (scripts only from the site itself, with hashes), no
   referrer, no framing. Gateways connect over TLS (8883) by default.
-- **Abuse limits:** new families are rate limited (5 per IP per hour, 200 per day), packets are capped at 16 KB,
-  connections and memory are bounded. Registration can be closed (`REGISTRATION=closed`) so only you add families.
+- **Abuse limits:** new families and groups are limited to 5 per IP per hour, 200 per day and 2,000 in all
+  (`MAX_FAMILIES_TOTAL`); packets are capped at 16 KB, connections and memory are bounded. An account that is never used
+  is removed after 7 days (`UNUSED_DAYS`). Until its first message, the account file holds the day it was made, nothing
+  else; that is deleted when it is used. **Close registration (`REGISTRATION=closed`) once your family is set up**,
+  unless others should be able to join: then only you add families.
 - **Least privilege containers:** read-only filesystems, all Linux capabilities dropped except the few needed,
-  `no-new-privileges`, non-root processes. Only ports 80, 443, 8883 (and 1883 if you keep it) are published.
+  `no-new-privileges`, non-root processes. Only ports 80, 443 and 8883 are published (and 1883 if you open it).
 - **Server:** firewall, automatic security updates with nightly reboot when needed, fail2ban for SSH.
 
 ## What makes it stable
@@ -39,7 +42,9 @@ gateways ─8883─▶ Mosquitto (MQTT over TLS, same certificate)  ·  1883 pla
 - Logs are size-capped, memory is capped per service, nothing grows without bound.
 - Updates don't break open apps: they notice the new version and reload when it's safe (never during setup or while
   writing to a radio).
-- Weekly rebuild with fresh base images (security fixes for Caddy, Mosquitto, Node), daily backup of accounts.
+- Weekly rebuild with fresh base images (security fixes for Caddy and Node), daily backup of accounts. Mosquitto stays at
+  the version given in `mosquitto/Dockerfile`, because `own_names.c` depends on it: look for new versions now and then,
+  and follow the note there. The build tries the add-on and stops if it no longer works.
 - Gateways reconnect on their own after any restart; the app reconnects too.
 
 ## Set up a server
@@ -137,9 +142,16 @@ account database; the last 30 are kept. Copy them off the server now and then. T
 ## Gateways and TLS
 
 The guide sets home gateways to `track.example.org:8883` with TLS. If a gateway can't connect (older firmware or a
-board short on memory), set `GATEWAY_ADDRESS=track.example.org:1883` and `GATEWAY_TLS=false` in `deploy/.env`; packets
-stay end-to-end encrypted either way, only the gateway's broker password then travels unencrypted. If no gateway uses
-1883, close it with `MQTT_PLAIN_BIND=127.0.0.1`.
+board short on memory), set `GATEWAY_ADDRESS=track.example.org:1883`, `GATEWAY_TLS=false` and `MQTT_PLAIN_BIND=0.0.0.0` in
+`deploy/.env`; packets stay end-to-end encrypted either way, only the gateway's broker login then travels unencrypted.
+
+Plain MQTT (1883) used to be open by default. **Before you update an older server**, check whether a gateway still uses
+1883: it can't connect afterwards, unless you set it to 8883 with TLS or set `MQTT_PLAIN_BIND=0.0.0.0`. Remove the old
+firewall rule with `ufw delete allow 1883/tcp`.
+
+Radios encrypt the connection to 8883 but don't check who issued the certificate. Someone who controls the network between
+a gateway and the server could therefore pose as the server and get the gateway's broker login. That lets them disturb the
+family's connection and see when radios send, but not read positions, which need the family key.
 
 ## Monitoring
 

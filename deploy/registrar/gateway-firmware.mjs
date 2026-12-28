@@ -19,13 +19,15 @@ const github = (url, accept) =>
     return r;
   });
 
-/** Every program in the list has to be there and undamaged, or the release isn't used. */
+/** Every program in the list has to be there and undamaged, or the release isn't used. That it comes from us is checked by
+ * the app, against the signature (manifest.json.sig, src/lib/flash.ts), so that it doesn't have to trust this server. */
 function check(found) {
   const manifest = JSON.parse(found.get('manifest.json') ?? 'null');
   if (!manifest?.images?.length) throw new Error('no list of boards');
   for (const i of manifest.images) {
     const data = found.get(i.file);
     if (!data || createHash('sha256').update(data).digest('hex') !== i.sha256) throw new Error(`${i.file} is missing or damaged`);
+    if (data[0] !== 0xe9) throw new Error(`${i.file} is not a program for these radios`);
   }
   return manifest;
 }
@@ -56,7 +58,7 @@ export async function checkGatewayFirmware() {
 /** Answers GET /api/gateway-firmware/<file>. */
 export function sendGatewayFirmware(res, name) {
   const data = files.get(name);
-  const type = name.endsWith('.json') ? 'application/json' : name.endsWith('.bin') ? 'application/octet-stream' : 'text/plain; charset=utf-8';
+  const type = name.endsWith('.json') ? 'application/json' : /\.(bin|sig)$/.test(name) ? 'application/octet-stream' : 'text/plain; charset=utf-8';
   res.writeHead(data ? 200 : 404, { 'content-type': type, 'cache-control': 'no-cache', ...(data && { 'content-length': data.length }) });
   res.end(data);
 }

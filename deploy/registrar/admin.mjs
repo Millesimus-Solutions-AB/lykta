@@ -24,7 +24,7 @@ try {
   } else if (cmd === 'add') {
     const b = want ? brokers.list.find((x) => x.id === want) : brokers.pick();
     if (!b) throw new Error(`No broker called ${want}`);
-    const f = await createFamily(b.ds, arg || undefined);
+    const f = await createFamily(b.ds, { slug: arg || undefined });
     console.log(`${where(b)}Topic:    ${f.topic}\nUsername: ${f.username}\nPassword: ${f.password}`);
   } else if (cmd === 'remove' && arg) {
     const b = await brokers.find(arg);

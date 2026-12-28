@@ -21,6 +21,9 @@ check "sidebar port refuses everyone but Home Assistant" "$(code localhost:18099
 check "own address shows the page" "$(code localhost:18091/)" 200
 check "no sign-ups on the own address" "$(sign_up localhost:18091/api/families)" 403
 check "a faked mark doesn't help" "$(sign_up -H 'X-Lykta-Home: 1' localhost:18091/api/families)" 403
+# Nor past Caddy, straight to the registrar.
+inside() { docker exec lykta-test wget -S -q -O /dev/null --header 'content-type: application/json' --header "X-Lykta-Home: $1" --post-data '{}' http://127.0.0.1:8080/api/families 2>&1 | grep -o ' [0-9][0-9][0-9] ' | tr -d ' ' | head -1 || true; }
+for mark in 1 none; do check "nor straight to the registrar ($mark)" "$(inside $mark)" 403; done
 check "a wrong address leads to the page" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' localhost:18091/a/b)" "302 http://localhost:18091/"
 docker rm -f lykta-test >/dev/null
 

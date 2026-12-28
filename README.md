@@ -331,7 +331,8 @@ patch to Meshtastic, the list of boards, and a GitHub workflow that builds and p
 newest release at start and every six hours, checks it, and offers it to the app. Visitors' browsers never contact
 GitHub. Without the firmware, everything but the upgrade button works.
 
-To try a local build, start the registrar with `FIRMWARE_DIR` set to its `dist` folder.
+The app only installs firmware signed with Lykta's key. To try a local build, sign it (`sign.sh` there) and start the
+registrar with `FIRMWARE_DIR` set to its `dist` folder.
 
 ## Sync between devices
 

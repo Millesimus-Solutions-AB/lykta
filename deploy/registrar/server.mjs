@@ -1,17 +1,20 @@
 // Lykta registrar: hands out per-family broker accounts. Stores no personal data: an account is just a random
 // name and a password hash inside Mosquitto. Also tells the app the latest Meshtastic firmware version.
 import http from 'node:http';
-import { createFamily, createGroup, env, upgradeFamilies } from './lib.mjs';
+import { timingSafeEqual } from 'node:crypto';
+import { env, upgradeFamilies } from './lib.mjs';
 import { Brokers } from './brokers.mjs';
+import { LimitError, SignUps } from './signups.mjs';
 import { checkGatewayFirmware, sendGatewayFirmware } from './gateway-firmware.mjs';
 
 const cfg = {
   port: +(process.env.PORT || 8080),
   registration: (process.env.REGISTRATION || 'open') === 'open',
   perIpPerHour: +(process.env.RATE_PER_IP_HOUR || 5),
-  maxPerDay: +(process.env.MAX_FAMILIES_PER_DAY || 200),
-  // Home Assistant (homeassistant/): people logged in there may always create families. Its web server marks their requests.
+  // Home Assistant (homeassistant/): people logged in there may always create families. Its web server marks their requests with a
+  // secret made at every start (start.mjs). Without one, nobody counts as logged in.
   fromHome: process.env.HOME_SIGNUPS === '1',
+  homeSecret: Buffer.from(process.env.HOME_SECRET || ''),
 };
 
 const brokers = new Brokers(undefined, { catchUp: true });
@@ -21,19 +24,16 @@ const upgrade = (b, tries = 3) => upgradeFamilies(b.ds).catch((e) => {
   console.error(`upgrading families on ${b.id}:`, e.message);
 });
 for (const b of brokers.list) void upgrade(b);
+const signUps = new SignUps(brokers);
 
-// ---- rate limiting (in memory only; nothing about visitors is written anywhere)
+// ---- rate limiting (in memory only; nothing about visitors is written anywhere). Limits for the whole server: signups.mjs
 const hits = new Map();
-let today = { day: '', count: 0 };
 function allowed(ip) {
   const now = Date.now();
   const list = (hits.get(ip) || []).filter((t) => now - t < 3600_000);
-  const day = new Date().toISOString().slice(0, 10);
-  if (today.day !== day) today = { day, count: 0 };
-  if (list.length >= cfg.perIpPerHour || today.count >= cfg.maxPerDay) return false;
+  if (list.length >= cfg.perIpPerHour) return false;
   list.push(now);
   hits.set(ip, list);
-  today.count++;
   return true;
 }
 setInterval(() => {
@@ -70,9 +70,14 @@ function send(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
+function isHome(req) {
+  const mark = Buffer.from(String(req.headers['x-lykta-home'] || ''));
+  return cfg.fromHome && cfg.homeSecret.length >= 32 && mark.length === cfg.homeSecret.length && timingSafeEqual(mark, cfg.homeSecret);
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
-  const atHome = cfg.fromHome && req.headers['x-lykta-home'] === '1';
+  const atHome = isHome(req);
   try {
     if (req.method === 'GET' && url.pathname === '/api/healthz') {
       return send(res, ds.connected ? 200 : 503, { ok: ds.connected, brokers: brokers.status() });
@@ -106,16 +111,17 @@ const server = http.createServer(async (req, res) => {
         for await (const c of req) if ((body += c).length > 1000) return send(res, 413, { error: 'Too long' });
         const want = (() => { try { return JSON.parse(body).broker; } catch { return null; } })();
         const g = brokers.list.find((x) => x.browser === want) ?? brokers.main;
-        return send(res, 201, { ...(await createGroup(g.ds)), broker: g.browser });
+        return send(res, 201, { ...(await signUps.create('group', g, !atHome)), broker: g.browser });
       }
       const b = brokers.pick();
-      const fam = await createFamily(b.ds);
+      const fam = await signUps.create('family', b, !atHome);
       b.families = (b.families ?? 0) + 1;
       // Tell the app where this family lives: browsers and the home gateway connect to this broker.
       return send(res, 201, { ...fam, broker: b.browser, gateway: b.gateway });
     }
     send(res, 404, { error: 'Not found' });
   } catch (e) {
+    if (e instanceof LimitError) return send(res, 503, { error: e.message });
     console.error(req.method, url.pathname, e.message);
     send(res, 500, { error: 'Something went wrong. Try again.' });
   }
@@ -132,6 +138,6 @@ setInterval(() => {
   }
 }, 10_000).unref();
 
-const stop = () => { server.close(); brokers.close(); setTimeout(() => process.exit(0), 500).unref(); };
+const stop = () => { server.close(); signUps.close(); brokers.close(); setTimeout(() => process.exit(0), 500).unref(); };
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);
