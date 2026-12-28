@@ -41,17 +41,36 @@ function fill(s: string, p?: Record<string, unknown>) {
 	return p ? s.replace(/\{(\w+)\}/g, (m, k) => (k in p ? String(p[k]) : m)) : s;
 }
 
+/** Swedish bends place names in a sentence: "lämnade Skola" should be "lämnade skolan". Names not listed stay as typed. */
+const PLACE_NAMES: Partial<Record<Lang, Record<string, string>>> = {
+	sv: {
+		hem: 'hemmet', hemma: 'hemmet', hemmet: 'hemmet', home: 'hemmet',
+		skola: 'skolan', skolan: 'skolan', school: 'skolan', förskola: 'förskolan', förskolan: 'förskolan',
+		jobb: 'jobbet', jobbet: 'jobbet', work: 'jobbet', träning: 'träningen', träningen: 'träningen'
+	}
+};
+/** The translation to use, and its values. Texts about home can have a version of their own: "<key>|home". */
+function pick(s: string, p?: Record<string, unknown>): [string, Record<string, unknown> | undefined] {
+	const d = DICTS[i18n.lang], names = PLACE_NAMES[i18n.lang];
+	if (!d) return [s, p];
+	if (!names || !p || !(p.place || p.from)) return [d[s] || s, p];
+	const bend = (x: unknown) => (typeof x === 'string' && names[x.trim().toLowerCase()]) || x;
+	const q: Record<string, unknown> = { ...p };
+	if ('place' in p) q.place = bend(p.place);
+	if ('from' in p) q.from = bend(p.from);
+	return [(q.place === names.home && d[s + '|home']) || d[s] || s, q];
+}
+
 /** Translate English text into the current language. */
 export function t(s: string, p?: Record<string, unknown>) {
-	const d = DICTS[i18n.lang];
-	return fill((d && d[s]) || s, p);
+	return fill(...pick(s, p));
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** Like t(), for {@html}: escapes everything and turns **this** into bold. */
 export function tb(s: string, p?: Record<string, unknown>) {
-	const d = DICTS[i18n.lang];
-	const safe = p ? Object.fromEntries(Object.entries(p).map(([k, v]) => [k, esc(String(v))])) : undefined;
-	return fill(esc((d && d[s]) || s), safe).replace(/\*\*(.+?)\*\*/g, '<b class="text-foreground">$1</b>');
+	const [text, values] = pick(s, p);
+	const safe = values ? Object.fromEntries(Object.entries(values).map(([k, v]) => [k, esc(String(v))])) : undefined;
+	return fill(esc(text), safe).replace(/\*\*(.+?)\*\*/g, '<b class="text-foreground">$1</b>');
 }

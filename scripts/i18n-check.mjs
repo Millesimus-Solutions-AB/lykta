@@ -24,7 +24,7 @@ for (const k of EXTRA) keys.add(k);
 const src = readFileSync(`src/lib/i18n/${lang}.ts`, 'utf8');
 const dict = new Function(src.replace(/^export default/m, 'return').replace(/ as Record<string, string>;?\s*$/, ''))();
 const missing = [...keys].filter((k) => !(k in dict)).sort();
-const unused = Object.keys(dict).filter((k) => !keys.has(k));
+const unused = Object.keys(dict).filter((k) => !keys.has(k.replace(/\|home$/, ''))); // "…|home": the version used for home
 for (const k of missing) console.log(JSON.stringify(k));
 console.error(`${keys.size} texts, ${missing.length} missing in ${lang}, ${unused.length} unused`);
 if (unused.length) console.error('unused:', unused);
