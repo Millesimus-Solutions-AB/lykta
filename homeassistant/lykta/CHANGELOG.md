@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.3
+
+Security:
+
+- Firmware for the home gateway is only installed if Lykta has signed it.
+- Only people logged in to Home Assistant can create families while sign-ups are closed, now with a stronger check.
+- With sign-ups open, there is a limit on how many families can be created, and those that are never used are removed after
+  a week. Families you already have are not affected.
+- Mosquitto is fixed to a tested version, and every new version of Lykta is tested against someone taking over a gateway.
+
 ## 0.1.2
 
 New:
