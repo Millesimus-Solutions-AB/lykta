@@ -39,9 +39,12 @@ export function ahead(time: number) {
 	return `${day} ${clock(time)}`;
 }
 
+/** With one decimal, in the current language ("1.5" / "1,5"). */
+export const dec1 = (x: number) => x.toLocaleString(i18n.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
 export function dist(m: number | null | undefined) {
 	if (m == null) return '–';
-	return m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`;
+	return m < 950 ? `${Math.round(m / 10) * 10} m` : `${dec1(m / 1000)} km`;
 }
 
 export function dur(s: number) {
@@ -51,7 +54,7 @@ export function dur(s: number) {
 	return m < 60 ? `${m} min` : t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 });
 }
 
-export const kmh = (ms: number | null | undefined) => (ms == null ? '–' : `${(ms * 3.6).toFixed(ms * 3.6 < 10 ? 1 : 0)} km/h`);
+export const kmh = (ms: number | null | undefined) => (ms == null ? '–' : `${ms * 3.6 < 10 ? dec1(ms * 3.6) : Math.round(ms * 3.6)} km/h`);
 
 export function compass(deg: number | null | undefined) {
 	if (deg == null) return '';
@@ -79,7 +82,17 @@ export function freshness(n: any, now: number) {
 
 /** A tracker's colour on the map and its card: grey with a hint of its colour when quiet, darker grey when nothing has been heard for a long time. */
 export const shownColor = (n: any, fresh: string) =>
-	!n.pos_time || fresh === 'fresh' ? n.color : fresh === 'aging' ? `color-mix(in srgb, ${n.color} 8%, #909096)` : '#71717a';
+	!n.pos_time || fresh === 'fresh' ? n.color : fresh === 'aging' ? hint(n.color) : '#71717a';
+
+const rgb = (hex: string) => (/^#[0-9a-f]{6}$/i.test(hex) ? [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) : null);
+/** 8 % of a colour in grey. */
+const hint = (hex: string) => '#' + [0x90, 0x90, 0x96].map((g, i) => Math.round(g * 0.92 + (rgb(hex)?.[i] ?? g) * 0.08).toString(16).padStart(2, '0')).join('');
+
+/** White or black, whichever is easier to read on a tracker's colour. White wins when it is clear enough (4.5:1). */
+export function textOn(color: string) {
+	const c = rgb(color)?.map((v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+	return c && 1.05 / (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] + 0.05) < 4.5 ? '#000' : '#fff';
+}
 
 /** For a quiet tracker: when it was last heard. The radio itself can be heard without having a GPS position. */
 export function quietText(n: any, now: number) {

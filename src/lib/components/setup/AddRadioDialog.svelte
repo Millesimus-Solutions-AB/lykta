@@ -73,15 +73,15 @@
 			<p class="text-muted-foreground text-sm">{t('This needs a family channel. It\'s available when you\'re connected through your server or a setup link.')}</p>
 		{:else}
 			<div class="grid gap-4">
-				<div class="grid grid-cols-2 gap-3">
-					<div class="grid gap-1.5">
+				<div class="grid grid-cols-2 items-end gap-3">
+					<div class="grid min-w-0 gap-1.5">
 						<Label>{t('This radio is a…')}</Label>
 						<Select.Root type="single" bind:value={kind}>
 							<Select.Trigger class="w-full">{t(KINDS[kind])}</Select.Trigger>
 							<Select.Content>{#each Object.entries(KINDS) as [v, l]}<Select.Item value={v} label={t(l)} />{/each}</Select.Content>
 						</Select.Root>
 					</div>
-					<div class="grid gap-1.5">
+					<div class="grid min-w-0 gap-1.5">
 						<Label>{t('Region')}</Label>
 						<Select.Root type="single" value={String(region)} onValueChange={(v) => (region = +v)}>
 							<Select.Trigger class="w-full">{t(REGION_LABELS[region])}</Select.Trigger>
@@ -130,7 +130,7 @@
 				{/if}
 				{#if doneMsg}<p class="text-success text-sm">{doneMsg}</p>{/if}
 				{#if manual}
-					<ManualSetup {link} kind={kind === 'gateway' ? 'gateway' : 'tracker'} {mqtt} psk={family?.psk} />
+					<ManualSetup {link} {kind} {profile} {mqtt} psk={family?.psk} />
 				{:else}
 					{#key kind}
 						<RadioSetup

@@ -81,7 +81,7 @@
 					{/if}
 					<span class="truncate text-sm font-medium">{n.name}</span>
 				</div>
-				<div class="text-muted-foreground truncate text-xs">
+				<div class="text-muted-foreground text-xs">
 					{n.id} · {t('heard {ago}', { ago: ago(n.last_heard, app.now) })}{n.battery != null ? ` · ${n.battery > 100 ? 'USB' : n.battery + '%'}` : ''}{n.hops != null ? ` · ${n.hops === 1 ? t('1 hop') : t('{n} hops', { n: n.hops })}` : ''}{n.lat == null ? ` · ${t('no position')}` : ''}
 				</div>
 				{#if firmwareOf(n.id)}

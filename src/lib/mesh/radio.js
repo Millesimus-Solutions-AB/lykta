@@ -226,6 +226,13 @@ const MUST_MATCH = {
   config: { [CFG.device]: [1, 12], [CFG.network]: [1, 3, 4], [CFG.lora]: [1, 2, 7, 104] },   // role, status light; WiFi on, name, password; preset, region, ignore_mqtt
   moduleConfig: { [MOD.mqtt]: [1, 2, 3, 4, 5, 8] },                                  // on, server, login, encryption, topic
 };
+/* Sent once more if they differ, in case the message was lost, but accepted as they are after that: firmware may adjust them.
+ * Name; time and distance between positions; Bluetooth PIN; admin keys; battery reports. */
+const SHOULD_MATCH = {
+  config: { [CFG.position]: [1, 10, 11], [CFG.bluetooth]: [2, 3], [CFG.security]: [3] },
+  moduleConfig: { [MOD.telemetry]: [1, 14] },
+  owner: [2, 3],
+};
 /** Last value of a field as a comparable string; missing equals zero/empty, as in protobuf. */
 function lastValue(msg, field) {
   const v = msg[field]?.at(-1)?.v;
@@ -233,15 +240,17 @@ function lastValue(msg, field) {
   return typeof v === "bigint" ? (v === 0n ? "" : String(v)) : b64encode(v);
 }
 /** True if the radio's reported settings contain what this step wrote (or the step isn't one we check). */
-function stepStored(conn, [, bytes]) {
+function stepStored(conn, [, bytes], fields = MUST_MATCH) {
   const m = pbDecode(bytes);
   for (const [tag, kind] of [[34, "config"], [35, "moduleConfig"]]) {
     const section = F.msg(m, tag);
     if (!section) continue;
     const field = Object.keys(section)[0], wanted = pbDecode(section[field][0].v);
     const now = pbDecode(conn[kind][field] || new Uint8Array());
-    return (MUST_MATCH[kind][field] || []).every((f) => lastValue(wanted, f) === lastValue(now, f));
+    return (fields[kind][field] || []).every((f) => lastValue(wanted, f) === lastValue(now, f));
   }
+  const owner = F.msg(m, 32);
+  if (owner) return !fields.owner || !conn.owner || (F.str(owner, 2) === conn.owner.long_name && F.str(owner, 3) === conn.owner.short_name);
   const ch = F.msg(m, 33);
   if (ch) {
     const index = F.u32(ch, 1) || 0, wanted = F.msg(ch, 2);
@@ -280,7 +289,7 @@ export async function applyPlan(conn, steps, onProgress = () => {}) {
   }
   onProgress("Checking the settings", steps.length, steps.length);
   await readBack(conn);
-  let missing = steps.filter((s) => !stepStored(conn, s));
+  let missing = steps.filter((s) => !stepStored(conn, s) || !stepStored(conn, s, SHOULD_MATCH));
   // Send what's missing again, a few times: firmware switches ignore_mqtt back on when the region is first chosen, a
   // message can get lost, and a radio that is busy looking for its server may answer before it has taken the last one.
   for (let round = 0; missing.length && round < 3; round++) {

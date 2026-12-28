@@ -44,10 +44,27 @@ function profileId(p: Profile) {
 	return 'radio';
 }
 
+type Setup = { p: Extract<Profile, { kind: 'mqtt' }>; zones: any[] };
+/** What a setup link holds. Links come from outside, so nothing in one is trusted to be right. Throws if it can't be used. */
+function parseSetup(b64: string): Setup {
+	const s = JSON.parse(new TextDecoder().decode(M.b64decode(b64)));
+	const text = (x: unknown) => typeof x === 'string' && x.length > 0 && x.length < 300;
+	const broker = knownBroker(s.b);
+	if (!text(broker) || !/^wss?:\/\//.test(broker) || !text(s.t) || /[#+]/.test(s.t) || !Array.isArray(s.ch) || !s.ch.length) throw new Error('invalid');
+	const zones = (Array.isArray(s.z) ? s.z : []).filter((z: any) =>
+		z && typeof z.name === 'string' && Math.abs(z.lat) <= 90 && Math.abs(z.lon) <= 180 && (z.radius == null || (z.radius > 0 && z.radius < 100_000)));
+	return {
+		p: { kind: 'mqtt', broker, topic: s.t, username: s.u, password: s.p, channels: s.ch.map((c: any) => M.makeChannel(c.n, M.b64decode(c.k))) },
+		zones
+	};
+}
+
 class AppState {
 	profile = $state<Profile | null>(null);
 	status = $state('idle');
 	statusDetail = $state('');
+	/** Why there is no connection, shown until it is back (the status itself keeps changing while Lykta tries again). */
+	problem = $state('');
 	nodes = $state.raw<any[]>([]);
 	zones = $state.raw<any[]>([]);
 	events = $state.raw<any[]>([]);
@@ -347,27 +364,50 @@ class AppState {
 	}
 
 	/** On page load: import a shared setup link, or resume the last remote/demo profile. */
+	/** A setup link for another family was opened on a device that already has one: waiting for a yes in SetupReplace. */
+	pendingSetup = $state<Setup | null>(null);
+
+	/** A setup link in the address bar: take it out of there and use it. Returns whether it was. */
+	private async readSetupHash() {
+		const m = location.hash.match(/setup=([^&]+)/);
+		if (!m) return false;
+		history.replaceState(null, '', location.pathname);
+		let s: Setup, saved: any = null;
+		try {
+			s = parseSetup(m[1]);
+		} catch {
+			toast.error(t('That setup link is invalid'));
+			return false;
+		}
+		try { saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null'); } catch { /* nothing to lose */ }
+		// The key of the family that is replaced is gone from this device, and there are no accounts to get it back from.
+		const keys = (p: any) => JSON.stringify(p.channels?.map((c: any) => c.key));
+		if (saved?.kind === 'mqtt' && (saved.topic !== s.p.topic || keys(saved) !== keys(s.p))) {
+			this.pendingSetup = s;
+			return false;
+		}
+		await this.useSetup(s);
+		return true;
+	}
+	async useSetup(s: Setup) {
+		this.pendingSetup = null;
+		let old: Profile | null = null;
+		try { old = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null'); } catch { /* nothing to delete */ }
+		if (!localStorage.getItem('lykta:view')) this.setView('simple');
+		await this.connect(s.p, s.zones);
+		if (old?.kind === 'mqtt' && profileId(old) !== profileId(s.p)) this.forgetFamily(old);
+		this.markLinkSaved(); // whoever opened a link has one
+		toast.success(t('Setup imported'), { description: t('This device now follows {topic}', { topic: s.p.topic }) });
+	}
+
+	private listening = false;
 	async boot() {
 		this.readGroupHash();
-		addEventListener('hashchange', () => this.readGroupHash());
-		const m = location.hash.match(/setup=([^&]+)/);
-		if (m) {
-			try {
-				const s = JSON.parse(new TextDecoder().decode(M.b64decode(m[1])));
-				history.replaceState(null, '', location.pathname);
-				const p: Profile = {
-					kind: 'mqtt', broker: knownBroker(s.b), topic: s.t, username: s.u, password: s.p,
-					channels: s.ch.map((c: any) => M.makeChannel(c.n, M.b64decode(c.k)))
-				};
-				if (!localStorage.getItem('lykta:view')) this.setView('simple');
-				await this.connect(p, s.z);
-				this.markLinkSaved(); // whoever opened a link has one
-				toast.success(t('Setup imported'), { description: t('This device now follows {topic}', { topic: s.t }) });
-				this.ready = true;
-				return;
-			} catch (e) {
-				toast.error(t('That setup link is invalid'));
-			}
+		if (!this.listening) addEventListener('hashchange', () => { this.readGroupHash(); void this.readSetupHash(); });
+		this.listening = true;
+		if (await this.readSetupHash()) {
+			this.ready = true;
+			return;
 		}
 		try {
 			const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null');
@@ -404,6 +444,7 @@ class AppState {
 			this.refresh();
 		});
 		tr.addEventListener('zones', () => this.refresh());
+		tr.addEventListener('forgotten', () => void this.disconnect(false)); // in another window of this browser
 		tr.addEventListener('group', () => void this.startGroup());
 		tr.addEventListener('gateway-position', (e: any) => {
 			if (tr.seedHome(t('Home'), e.detail.lat, e.detail.lon)) {
@@ -426,13 +467,18 @@ class AppState {
 		else if (p.kind === 'ble') conn = new BleConn();
 		else if (p.kind === 'serial') conn = new SerialConn();
 		else if (p.kind === 'http') conn = new HttpConn(p.url || '');
-		else conn = new DemoConn(tr, t('Home'));
+		else conn = new DemoConn(tr, { home: t('Home'), bike: t('Cargo bike'), gateway: t('Home gateway') });
 		conn.addEventListener('status', (e: any) => {
 			this.status = e.detail.status;
 			// The gateway watch only counts silence while this device could actually hear the broker.
 			this.listeningSince = e.detail.status === 'connected' ? Date.now() / 1000 : null;
 			this.statusDetail = e.detail.detail || '';
-			if (e.detail.status === 'error') toast.error(t(e.detail.detail || 'Connection error'));
+			if (e.detail.status === 'connected') this.problem = '';
+			if (e.detail.status === 'error') {
+				const why = e.detail.detail || 'Connection error';
+				if (why !== this.problem) toast.error(t(why)); // once, not at every new try
+				this.problem = why;
+			}
 			const c = conn as any;
 			if (e.detail.status === 'connected' && c.metadata && c.myNum) recordFirmware(M.nodeId(c.myNum), c.metadata.firmware, c.metadata.hw);
 		});
@@ -517,7 +563,26 @@ class AppState {
 		else this.stopSync();
 	}
 
+	/** Everything about every family this browser has had (one may have been left without deleting), not only the last one.
+	 * Leaving the demo only deletes the demo. Choices like language stay. */
+	/** Delete what this device keeps about one family that it no longer follows. */
+	private forgetFamily(p: Extract<Profile, { kind: 'mqtt' }>) {
+		const id = profileId(p);
+		for (const k of Object.keys(localStorage)) if (k.startsWith(`lykta:${id}:`)) localStorage.removeItem(k);
+		localStorage.removeItem(`lykta:gs-dismissed:${p.topic}`);
+		indexedDB.deleteDatabase(`lykta-${id}`); // open in another window: that one lets go of it (see 'forgotten')
+	}
+
+	private async forgetAll(demo: boolean) {
+		localStorage.removeItem(PROFILE_KEY);
+		if (demo) return;
+		for (const k of Object.keys(localStorage)) if (/^lykta:[^:]+:/.test(k)) localStorage.removeItem(k);
+		const dbs = (await indexedDB.databases?.().catch(() => [])) ?? [];
+		for (const { name } of dbs) if (name?.startsWith('lykta-')) indexedDB.deleteDatabase(name);
+	}
+
 	async disconnect(forget: boolean) {
+		const demo = this.profile?.kind === 'demo';
 		this.stopSync();
 		this.catchUp?.stop();
 		this.catchUp = null;
@@ -528,6 +593,7 @@ class AppState {
 		this.timers.forEach(clearInterval);
 		this.timers = [];
 		if (this.conn) await this.conn.stop();
+		this.tracker?.close();
 		if (forget && this.tracker) await this.tracker.destroy();
 		this.conn = null;
 		this.tracker = null;
@@ -541,7 +607,8 @@ class AppState {
 		this.searchingHere = new Set();
 		this.followId = null;
 		this.status = 'idle';
-		if (forget) localStorage.removeItem(PROFILE_KEY);
+		this.problem = '';
+		if (forget) await this.forgetAll(demo);
 	}
 
 	refresh() {

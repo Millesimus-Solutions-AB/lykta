@@ -69,7 +69,8 @@ class PBW {
 function b64decode(s) {
   s = s.trim().replace(/-/g, "+").replace(/_/g, "/").replace(/\s/g, "");
   while (s.length % 4) s += "=";
-  const bin = atob(s);
+  let bin;
+  try { bin = atob(s); } catch { throw new Error("Could not read that link"); }  // the browser's own text is technical and in English
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
 function b64encode(u8, url) {
@@ -162,6 +163,7 @@ function parseData(data) {
     const lat = F.i32(p, 1), lon = F.i32(p, 2);
     // No position: someone asking for ours (a position request, see toRadio.requestPosition and positionRequest).
     if (lat == null || lon == null) return { type: F.u32(data, 3) ? "position-request" : null };
+    if (Math.abs(lat) > 90e7 || Math.abs(lon) > 180e7) return { type: null };  // not a place on earth
     return { type: "position", data: {
       lat: lat * 1e-7, lon: lon * 1e-7, alt: F.i32(p, 3), time: F.u32(p, 4) || F.u32(p, 7),
       fix_time: F.u32(p, 7), ...gpsMotion(p), sats: F.u32(p, 19), precision_bits: F.u32(p, 23) }, sent: F.u32(p, 4) || F.u32(p, 7) };
@@ -193,6 +195,9 @@ function userData(u) {
 
 /** Decode one MQTT ServiceEnvelope. Returns a normalised packet, or null if it is not ours. at: when it arrived (s), if not now. */
 async function decodeEnvelope(bytes, channels, at) {
+  try { return await readEnvelope(bytes, channels, at); } catch { return null; }  // damaged packet: skip it
+}
+async function readEnvelope(bytes, channels, at) {
   let env, mp;
   try { env = pbDecode(bytes); mp = F.msg(env, 1); } catch (e) { return null; }
   if (!mp) return null;

@@ -26,15 +26,15 @@
 	--secondary: oklch(0.967 0.001 286.375);
 	--secondary-foreground: oklch(0.21 0.006 285.885);
 	--muted: oklch(0.967 0.001 286.375);
-	--muted-foreground: oklch(0.552 0.016 285.938);
+	--muted-foreground: oklch(0.53 0.016 285.938);
 	--accent: oklch(0.967 0.001 286.375);
 	--accent-foreground: oklch(0.21 0.006 285.885);
-	--destructive: oklch(0.577 0.245 27.325);
+	--destructive: oklch(0.52 0.215 27.325);
 	--border: oklch(0.92 0.004 286.32);
 	--input: oklch(0.92 0.004 286.32);
 	--ring: oklch(0.705 0.015 286.067);
-	--success: oklch(0.627 0.17 149);
-	--warning: oklch(0.75 0.16 70);
+	--success: oklch(0.52 0.14 149);
+	--warning: oklch(0.55 0.13 60);
 }
 
 .dark {
@@ -164,6 +164,10 @@
 	font: 600 11px/1.2 var(--font-sans);
 	white-space: nowrap;
 	box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
+}
+.lykta-ago-over {
+	top: auto;
+	bottom: calc(100% + 3px);
 }
 @keyframes lykta-pulse {
 	from {

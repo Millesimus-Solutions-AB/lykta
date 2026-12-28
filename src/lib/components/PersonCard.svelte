@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { app } from '#lib/state.svelte.js';
-	import { t, tb } from '#lib/i18n.svelte.js';
-	import { ago, ahead, clock, when, dist, dur, kmh, compass, freshness, movement, shownColor, quietText, oldFixText } from '#lib/format.js';
+	import { i18n, t, tb } from '#lib/i18n.svelte.js';
+	import { dec1, ago, ahead, clock, when, dist, dur, kmh, compass, freshness, movement, shownColor, textOn, quietText, oldFixText } from '#lib/format.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Progress } from '#lib/components/ui/progress/index.js';
@@ -55,13 +55,13 @@
 >
 	<div class="flex items-start gap-3">
 		<button
-			class="grid size-11 shrink-0 place-items-center rounded-full text-sm font-bold text-white shadow"
-			style="background:{shownColor(n, fresh)}"
+			class="grid size-11 shrink-0 place-items-center rounded-full text-sm font-bold shadow"
+			style="background:{shownColor(n, fresh)};color:{textOn(shownColor(n, fresh))}"
 			onclick={() => app.follow(n.id)}
 			aria-label={t('Show {name} on the map', { name: n.name })}
 		>
 			{#if kindOf(n) === 'person'}
-				{(n.alias || n.short_name || n.name).slice(0, 2).toUpperCase()}
+				{[...(n.alias || n.short_name || n.name)].slice(0, 2).join('').toUpperCase()}
 			{:else}
 				<kind.icon class="size-5" />
 			{/if}
@@ -114,7 +114,7 @@
 				{t('{name} started moving {time}', { name: n.name, time: when(n.guard_alarm) })}
 			</p>
 			<div class="flex flex-wrap gap-1.5">
-				<Button size="sm" variant="destructive" onclick={() => app.follow(n.id)}><LocateFixed />{t('Follow it')}</Button>
+				<Button size="sm" onclick={() => app.follow(n.id)}><LocateFixed />{t('Follow it')}</Button>
 				<Button size="sm" variant="outline" onclick={() => app.tracker.edit(n.id, { guard: true })}>{t("It's fine, watch it here")}</Button>
 			</div>
 		</div>
@@ -157,17 +157,17 @@
 				{:else}<BatteryMedium class="size-3.5" />–{/if}
 			</Tooltip.Trigger>
 			<Tooltip.Content>
-				{t('Battery')}{n.voltage ? ` · ${n.voltage.toFixed(2)} V` : ''}
+				{t('Battery')}{n.voltage ? ` · ${n.voltage.toLocaleString(i18n.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} V` : ''}
 				{#if n.battery_forecast}<br />{t('About {n} % an hour · lasts until about {time}', { n: n.battery_forecast.per_h, time: ahead(n.battery_forecast.empty_at) })}{/if}
 			</Tooltip.Content>
 		</Tooltip.Root>
 		<Tooltip.Root>
 			<Tooltip.Trigger class="flex items-center gap-1">
 				<Signal class="size-3.5 {signalQuality === 'weak' ? 'text-warning' : ''}" />
-				{n.snr != null ? `${n.snr.toFixed(1)} dB` : '–'}
+				{n.snr != null ? `${dec1(n.snr)} dB` : '–'}
 			</Tooltip.Trigger>
 			<Tooltip.Content>
-				SNR {n.snr?.toFixed(1) ?? '–'} dB · RSSI {n.rssi ?? '–'} dBm · {n.hops === 1 ? t('1 hop') : t('{n} hops', { n: n.hops ?? '?' })}
+				SNR {n.snr != null ? dec1(n.snr) : '–'} dB · RSSI {n.rssi ?? '–'} dBm · {n.hops === 1 ? t('1 hop') : t('{n} hops', { n: n.hops ?? '?' })}
 			</Tooltip.Content>
 		</Tooltip.Root>
 		<Tooltip.Root>

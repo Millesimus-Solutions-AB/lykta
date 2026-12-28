@@ -5,7 +5,7 @@
 	import { onMount, onDestroy, untrack, mount, unmount, flushSync } from 'svelte';
 	import { app } from '#lib/state.svelte.js';
 	import { t, i18n } from '#lib/i18n.svelte.js';
-	import { ago, freshness, shownColor } from '#lib/format.js';
+	import { ago, freshness, shownColor, textOn } from '#lib/format.js';
 	import { buildCoverage, classify, median, reliability, samples, confidence, FEW_SAMPLES, COVERAGE_COLORS, type CoverageCell, type CoverageClass } from '#lib/coverage.js';
 	import X from '@lucide/svelte/icons/x';
 
@@ -27,7 +27,7 @@
 
 	const ZONE_COLORS: Record<string, string> = { home: '#30a46c', school: '#3e63dd', activity: '#f76b15', other: '#71717a' };
 	const esc = (s: string) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-	const initials = (n: any) => esc((n.alias || n.short_name || n.long_name || n.id).slice(0, 2).toUpperCase());
+	const initials = (n: any) => esc([...(n.alias || n.short_name || n.long_name || n.id)].slice(0, 2).join('').toUpperCase());
 	// People get their initials, pets and things the same icon as on their card (the colour still tells them apart).
 	const icons = new Map<string, string>();
 	function badge(n: any) {
@@ -50,12 +50,12 @@
 	}
 
 	function trackedIcon(n: any) {
-		const age = app.now - (n.pos_time || 0), fresh = freshness(n, app.now);
+		const age = app.now - (n.pos_time || 0), fresh = freshness(n, app.now), bg = shownColor(n, fresh);
 		const moving = (n.speed ?? 0) > 0.5 && fresh === 'fresh';
-		const html = `<div class="lykta-marker ${fresh === 'fresh' ? '' : 'lykta-quiet'} ${n.guard_alarm ? 'lykta-alarm' : ''}" style="--c:${n.color};width:38px;height:38px">
+		const html = `<div class="lykta-marker ${fresh === 'fresh' ? '' : 'lykta-quiet'} ${n.guard_alarm ? 'lykta-alarm' : ''}" style="--c:${esc(n.color)};width:38px;height:38px">
 			${age < 45 && fresh === 'fresh' ? '<div class="lykta-pulse"></div>' : ''}
 			${moving && n.heading != null ? `<div class="lykta-arrow" style="transform:rotate(${Math.round(n.heading)}deg)"><svg viewBox="0 0 64 64"><path d="M32 3 42 19H22Z"/></svg></div>` : ''}
-			<div class="lykta-dot" style="background:${shownColor(n, fresh)}">${badge(n)}</div>
+			<div class="lykta-dot" style="background:${esc(bg)};color:${textOn(bg)}">${badge(n)}</div>
 			${fresh === 'fresh' ? '' : `<div class="lykta-ago">${esc(ago(n.pos_time, app.now))}</div>`}</div>`;
 		return L.divIcon({ html, className: '', iconSize: [38, 38], iconAnchor: [19, 19] });
 	}
@@ -65,7 +65,7 @@
 		const ago = n.last_heard ? Math.round((Date.now() / 1000 - n.last_heard) / 60) : null;
 		return `<b>${esc(n.name)}</b><br><span style="color:#71717a">${esc(n.id)}</span><br>
 			${ago != null ? `${esc(ago < 1 ? t('Heard just now') : t('Heard {m} min ago', { m: ago }))}<br>` : ''}
-			${n.battery != null ? `${esc(t('Battery'))} ${n.battery > 100 ? 'USB' : n.battery + '%'}<br>` : ''}
+			${n.battery != null ? `${esc(t('Battery'))} ${n.battery > 100 ? 'USB' : esc(n.battery) + '%'}<br>` : ''}
 			${n.hops != null ? esc(n.hops === 1 ? t('1 hop away') : t('{n} hops away', { n: n.hops })) : ''}`;
 	}
 
@@ -117,10 +117,33 @@
 			}
 		}
 		for (const [id, m] of markers) if (!seen.has(id)) (m.remove(), markers.delete(id));
+		placeLabels();
 		if (!fitted && app.nodes.some(shown)) {
 			fitted = true;
 			if (app.followId) app.follow(app.followId);
 			else fitAll();
+		}
+	}
+
+	/** The "4 min ago" labels: under the marker, or over it if another tracker or label is in the way. No room at all: hidden (it is on the card). */
+	function placeLabels() {
+		type Box = { id: string; x: number; y: number; w: number; h: number };
+		const taken: Box[] = [];
+		const labels: { id: string; p: any; el: HTMLElement }[] = [];
+		for (const [id, m] of markers) {
+			if (!app.nodes.find((n) => n.id === id)?.tracked) continue;
+			const p = map.latLngToLayerPoint(m.getLatLng());
+			taken.push({ id, x: p.x - 19, y: p.y - 19, w: 38, h: 38 });
+			const el = m.getElement()?.querySelector('.lykta-ago');
+			if (el) labels.push({ id, p, el });
+		}
+		for (const { id, p, el } of labels) {
+			const w = el.offsetWidth, h = el.offsetHeight;
+			const spot = [22, -22 - h].find((dy) =>
+				taken.every((b) => b.id === id || p.x - w / 2 >= b.x + b.w || p.x + w / 2 <= b.x || p.y + dy >= b.y + b.h || p.y + dy + h <= b.y));
+			el.style.visibility = spot == null ? 'hidden' : '';
+			el.classList.toggle('lykta-ago-over', spot != null && spot < 0);
+			if (spot != null) taken.push({ id: `${id} label`, x: p.x - w / 2, y: p.y + spot, w, h });
 		}
 	}
 
@@ -256,6 +279,8 @@
 			L.control.layers({ [t('Map')]: layers.Map, [t('Topo')]: layers.Topo, [t('Satellite')]: layers.Satellite }, undefined, { position: 'bottomright' })
 		];
 		for (const c of controls) c.addTo(map);
+		const toggle = map.getContainer().querySelector('.leaflet-control-layers-toggle'); // Leaflet's own title is English
+		toggle?.setAttribute('title', t('Map type'));
 	}
 	$effect(() => {
 		i18n.lang;
@@ -280,6 +305,7 @@
 		addControls();
 		zoneLayer = L.layerGroup().addTo(map);
 		historyLayer = L.layerGroup().addTo(map);
+		map.on('zoomend', placeLabels);
 		map.on('dragstart', () => (app.followId = null));
 		map.on('click', (e: any) => {
 			if (app.addZoneMode) {
@@ -301,6 +327,7 @@
 		ro?.disconnect();
 		app.pointListeners.delete(onPoint);
 		app.focusListeners.delete(onFocus);
+		if (map) map._animatingZoom = false; // or Leaflet finishes a zoom under way on the removed map, and fails
 		map?.remove();
 		map = null;
 	});

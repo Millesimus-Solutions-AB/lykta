@@ -324,7 +324,7 @@
 						</div>
 						<ProfileChoice bind:value={profile} kind={trackerKind} />
 						{#if manual}
-							<ManualSetup {link} kind="tracker" psk={family?.psk} />
+							<ManualSetup {link} kind="tracker" {profile} psk={family?.psk} />
 							<Button variant="outline" onclick={() => { if (trackerName.trim()) { d.trackers = [...d.trackers, { id: '', name: trackerName.trim(), kind: trackerKind }]; trackerName = ''; addingTracker = false; } manual = false; }}>
 								{t("I've done this in the Meshtastic app")}
 							</Button>

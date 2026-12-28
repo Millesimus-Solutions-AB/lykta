@@ -38,6 +38,8 @@ export const i18n = new I18n();
 if (typeof document !== 'undefined') document.documentElement.lang = i18n.lang;
 
 function fill(s: string, p?: Record<string, unknown>) {
+	// Swedish genitive: "Ediths spårare", but "Lukas spårare".
+	if (p && i18n.lang === 'sv') s = s.replace(/\{(\w+)\}s(?=\s)/g, (m, k) => (/[sxz]$/i.test(String(p[k] ?? '')) ? `{${k}}` : m));
 	return p ? s.replace(/\{(\w+)\}/g, (m, k) => (k in p ? String(p[k]) : m)) : s;
 }
 

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { app } from '#lib/state.svelte.js';
 	import { t } from '#lib/i18n.svelte.js';
-	import { clock, dist, dur, kmh, eventText } from '#lib/format.js';
+	import { clock, dec1, dist, dur, kmh, eventText } from '#lib/format.js';
 	import { haversine } from '#lib/mesh/tracker.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -40,6 +40,8 @@
 
 	async function load() {
 		const [y, m, d] = date.split('-').map(Number);
+		// The wrong way round (23:00 to 01:00): the same day can only mean 01:00 to 23:00.
+		if (from > to) [from, to] = [to, from];
 		const [fh, fm] = from.split(':').map(Number);
 		const [th, tm] = to.split(':').map(Number);
 		const t0 = new Date(y, m - 1, d, fh, fm).getTime() / 1000;
@@ -69,6 +71,9 @@
 	$effect(() => {
 		if (app.selectedId) nodeId = app.selectedId;
 	});
+	$effect(() => {
+		if (!nodeId) nodeId = app.tracked[0]?.id ?? app.nodes[0]?.id ?? ''; // opened before any radio was known
+	});
 </script>
 
 <div class="grid gap-3 p-4">
@@ -87,7 +92,7 @@
 		<div class="grid gap-1.5"><Label for="ht">{t('To')}</Label><Input id="ht" type="time" bind:value={to} /></div>
 	</div>
 	<div class="flex gap-2">
-		<Button class="flex-1" onclick={load} disabled={!nodeId}>{t('Show on map')}</Button>
+		<Button class="flex-1" onclick={load} disabled={!nodeId || !date || !from || !to}>{t('Show on map')}</Button>
 		{#if app.history}<Button variant="outline" onclick={clear}><X />{t('Clear')}</Button>{/if}
 	</div>
 
@@ -116,7 +121,7 @@
 			{#if cur}
 				<div class="text-muted-foreground flex justify-between text-xs tabular-nums">
 					<span><b class="text-foreground">{clock(cur.t)}</b> · {kmh(cur.speed)}</span>
-					<span>{cur.battery != null ? `${cur.battery}% · ` : ''}{cur.snr != null ? `SNR ${cur.snr.toFixed(1)}` : ''}</span>
+					<span>{cur.battery != null ? `${cur.battery}% · ` : ''}{cur.snr != null ? `SNR ${dec1(cur.snr)}` : ''}</span>
 				</div>
 			{/if}
 		</div>

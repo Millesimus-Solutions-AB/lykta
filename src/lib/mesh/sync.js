@@ -115,7 +115,8 @@ class Sync extends EventTarget {
     if (!force && Date.now() - this.lastHelloSent < 60_000) return;
     this.lastHelloSent = Date.now();
     const since = Date.now() / 1000 - SYNC_DAYS * 86400;
-    await this.send("hello", { since, buckets: await this.tracker.historyCounts(since) });
+    const buckets = await this.tracker.historyCounts(since).catch(() => null);
+    if (buckets) await this.send("hello", { since, buckets }); // no history to compare right now: the next hello is soon enough
   }
 
   async receive(kind, bytes) {

@@ -3,7 +3,8 @@
 	import QRCode from 'qrcode';
 	import { toast } from 'svelte-sonner';
 	import { t, tb } from '#lib/i18n.svelte.js';
-	import { familyPin } from '#lib/mesh/radio.js';
+	import { familyPin, trackerProfile, HEARTBEAT_S } from '#lib/mesh/radio.js';
+	import { timeText, type ProfileId } from '#lib/profiles.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import Copy from '@lucide/svelte/icons/copy';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
@@ -17,8 +18,9 @@
 		link,
 		kind,
 		mqtt,
-		psk
-	}: { link: string; kind: 'tracker' | 'gateway'; mqtt?: { address: string; username: string; password: string; root: string }; psk?: Uint8Array } =
+		psk,
+		profile = 'battery'
+	}: { link: string; kind: 'tracker' | 'gateway' | 'radio'; profile?: ProfileId; mqtt?: { address: string; username: string; password: string; root: string }; psk?: Uint8Array } =
 		$props();
 	let pin = $state<number | null>(null);
 	$effect(() => {
@@ -36,6 +38,9 @@
 		toast.success(t('{what} copied', { what }));
 	}
 
+	/** The same values as when Lykta sets up the tracker itself. */
+	const p = $derived((trackerProfile(profile) ?? trackerProfile('battery'))!);
+	const time = (s: number) => (s < 60 ? `${s} s` : timeText(s));
 	// Setting names stay as the Meshtastic app shows them (English); only the values are translated.
 	const rows = $derived([
 		...(kind === 'gateway' && mqtt
@@ -50,14 +55,18 @@
 					['Map reporting', 'Off'],
 					['Channels → family channel → Downlink enabled', 'On']
 				]
-			: [
-					['Device → Role', 'Tracker'],
-					['Position → Smart position', 'On'],
-					['Position → Broadcast interval', '10 min'],
-					['Position → Smart minimum distance', '50 m'],
-					['Position → Smart minimum interval', '60 s'],
-					['Position → GPS update interval', '2 min']
-				]
+			: kind === 'tracker'
+				? [
+						['Device → Role', p.role === 5 ? 'Tracker' : 'Client'],
+						['Position → Smart position', 'On'],
+						['Position → Broadcast interval', time(p.intervalSecs)],
+						['Position → Smart minimum distance', `${p.minDistance} m`],
+						['Position → Smart minimum interval', time(p.minIntervalSecs)],
+						['Position → GPS update interval', time(p.gpsUpdateSecs)],
+						['Telemetry → Send device telemetry', 'On'],
+						['Telemetry → Device metrics update interval', time(HEARTBEAT_S)]
+					]
+				: []
 		),
 		...pinRows
 	]);
@@ -65,13 +74,13 @@
 
 <div class="grid gap-4 text-sm">
 	<ol class="text-muted-foreground list-decimal space-y-1 pl-5">
-		<li>{kind === 'gateway' ? t('Open the Meshtastic app and connect to the home gateway.') : t('Open the Meshtastic app and connect to the tracker.')}</li>
+		<li>{kind === 'gateway' ? t('Open the Meshtastic app and connect to the home gateway.') : kind === 'radio' ? t('Open the Meshtastic app and connect to the radio.') : t('Open the Meshtastic app and connect to the tracker.')}</li>
 		{#if onPhone}
 			<li>{@html tb('Tap **Open in the Meshtastic app** below and choose **Replace**.')}</li>
 		{:else}
 			<li>{@html tb('Scan this code (Channels → scan QR) or open the link on that phone, then choose **Replace**.')}</li>
 		{/if}
-		<li>{t("Then set the values below in the app's settings.")}</li>
+		{#if rows.length}<li>{t("Then set the values below in the app's settings.")}</li>{/if}
 	</ol>
 	{#if onPhone}
 		<div class="grid gap-2">
@@ -93,11 +102,11 @@
 			</p>
 		</div>
 	</div>
-	<div class="divide-y rounded-lg border">
+	{#if rows.length}<div class="divide-y rounded-lg border">
 		{#each rows as [label, value, secret]}
 			<div class="flex items-center justify-between gap-3 px-3 py-2">
-				<span class="text-muted-foreground shrink-0">{kind === 'gateway' ? `MQTT → ${label}` : label}</span>
-				<span class="flex min-w-0 items-center gap-1 text-right font-medium break-all">
+				<span class="text-muted-foreground min-w-0">{kind === 'gateway' ? `MQTT → ${label}` : label}</span>
+				<span class="flex max-w-[60%] shrink-0 items-center gap-1 text-right font-medium break-all">
 					{['On', 'Off', '(none)', 'Tracker', 'Fixed PIN'].includes(value) ? t(value) : value}
 					{#if kind === 'gateway' && !['On', 'Off', '(none)'].includes(value)}
 						<Button size="icon-sm" variant="ghost" class="shrink-0" onclick={() => copy(secret ?? value, label)} aria-label={t('Copy {what}', { what: label })}><Copy /></Button>
@@ -105,7 +114,7 @@
 				</span>
 			</div>
 		{/each}
-	</div>
+	</div>{/if}
 	{#if kind === 'gateway'}
 		<p class="text-muted-foreground text-xs">{t('Also connect the gateway to your WiFi: Settings → Network → WiFi.')}</p>
 		<p class="text-muted-foreground text-xs">{t("No GPS on the gateway? Turn on Position → Fixed position and set its location, so it shows on the family's map.")}</p>

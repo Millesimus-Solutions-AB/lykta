@@ -15,6 +15,7 @@
 	import HistoryPanel from '#lib/components/HistoryPanel.svelte';
 	import SettingsPanel from '#lib/components/SettingsPanel.svelte';
 	import GroupJoin from '#lib/components/GroupJoin.svelte';
+	import SetupReplace from '#lib/components/SetupReplace.svelte';
 	import GettingStarted from '#lib/components/GettingStarted.svelte';
 	import SaveLinkReminder from '#lib/components/SaveLinkReminder.svelte';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
@@ -25,6 +26,7 @@
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import RadioTower from '@lucide/svelte/icons/radio-tower';
+	import CloudOff from '@lucide/svelte/icons/cloud-off';
 	import RouterIcon from '@lucide/svelte/icons/router';
 	import LocateFixed from '@lucide/svelte/icons/locate-fixed';
 	import Maximize from '@lucide/svelte/icons/maximize';
@@ -122,7 +124,7 @@
 		>
 			<!-- drag handle (phones) -->
 			<button
-				class="flex h-5 w-full shrink-0 touch-none items-center justify-center md:hidden"
+				class="flex h-6 w-full shrink-0 touch-none items-center justify-center md:hidden"
 				aria-label={app.sheet === 'full' ? t('Show more map') : t('Show more of the panel')}
 				onpointerdown={sheetDown}
 				onpointermove={sheetMove}
@@ -149,6 +151,15 @@
 			</header>
 
 			<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
+				{#if app.problem}
+					<div class="border-destructive/40 bg-destructive/10 text-destructive mx-3 mt-3 flex items-start gap-2 rounded-xl border p-3 text-sm" role="alert">
+						<CloudOff class="mt-0.5 size-4 shrink-0" />
+						<p class="min-w-0 break-words">
+							<span class="font-medium">{t('Not connected')}.</span>
+							{t(app.problem)}
+						</p>
+					</div>
+				{/if}
 				<GettingStarted />
 				<SaveLinkReminder />
 				{#if app.gatewayDown}
@@ -161,7 +172,7 @@
 					</div>
 				{/if}
 				{#if app.tracked.length}
-					<section class="grid gap-2 p-3">
+					<section class="grid grid-cols-1 gap-2 p-3">
 						{#each app.tracked as n (n.id)}
 							{#if app.simple}
 								<SimpleCard {n} />
@@ -182,9 +193,9 @@
 					<p class="text-muted-foreground px-4 pt-4 text-sm">{t('Waiting for the first packet from your radios…')}</p>
 				{/if}
 
-				<Tabs.Root bind:value={app.tab} class="gap-0" onValueChange={() => app.isPhone && app.sheet === 'peek' && (app.sheet = 'half')}>
+				<Tabs.Root bind:value={app.tab} class="gap-0" onValueChange={(v) => { if (v !== 'zones') app.addZoneMode = false; if (app.isPhone && app.sheet === 'peek') app.sheet = 'half'; }}>
 					<div class="bg-background/95 sticky top-0 z-20 border-b px-3 py-2 backdrop-blur">
-						<Tabs.List class="w-full max-[359px]:[&>*]:px-1 max-[359px]:[&>*]:text-[13px]">
+						<Tabs.List class="w-full max-[359px]:[&>*]:px-1 max-[359px]:[&>*]:text-[13px] {app.simple ? '' : 'max-[430px]:[&>*]:px-1 max-[430px]:[&>*]:text-[13px] max-[359px]:[&>*]:px-0 max-[359px]:[&>*]:text-xs'}">
 							<Tabs.Trigger value="activity">{t('Activity')}</Tabs.Trigger>
 							{#if !app.simple}<Tabs.Trigger value="nodes">{t('Nodes')}</Tabs.Trigger>{/if}
 							<Tabs.Trigger value="zones">{t('Places')}</Tabs.Trigger>
@@ -210,8 +221,8 @@
 					: ''}"
 			>
 				{#if app.followId}
-					<Button size="sm" class="shadow-md" onclick={() => (app.followId = null)}>
-						<LocateFixed />{t('Following {name}', { name: app.nodes.find((n) => n.id === app.followId)?.name ?? '' })}
+					<Button size="sm" class="max-w-full min-w-0 shadow-md" onclick={() => (app.followId = null)}>
+						<LocateFixed /><span class="truncate">{t('Following {name}', { name: app.nodes.find((n) => n.id === app.followId)?.name ?? '' })}</span>
 					</Button>
 				{/if}
 				{#if app.simple && (app.routeId || app.followId)}
@@ -252,7 +263,7 @@
 	</Dialog.Content>
 </Dialog.Root>
 
-{#if app.ready}<GroupJoin />{/if}
+{#if app.ready}<GroupJoin /><SetupReplace />{/if}
 
 <Dialog.Root bind:open={zoneDlg}>
 	<Dialog.Content class="sm:max-w-sm">

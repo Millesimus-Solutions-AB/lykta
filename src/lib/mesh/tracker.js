@@ -100,28 +100,80 @@ class Tracker extends EventTarget {
 
   key(k) { return `lykta:${this.profile}:${k}`; }
 
+  // ---- the browser's database (history). The live map and the alerts must work without it: browsers close it on pages
+  // left open for long (iPhones do), refuse it, or run out of space.
+  async _open() {
+    this._opening ??= idb(`lykta-${this.profile}`).then((db) => {
+      if (this._closed) return db.close();
+      this.db = db;
+      db.onclose = () => { this.db = null; };
+      // Another window of this browser forgot the family: let go, or its deletion waits for us.
+      db.onversionchange = (e) => { db.close(); this.db = null; if (e.newVersion === null) { this._closed = true; this.emit("forgotten", {}); } };
+    }).finally(() => { this._opening = null; });
+    return this._opening;
+  }
+  _tx(stores, mode) {
+    try {
+      if (!this.db) throw new Error("The history can't be read right now");
+      return this.db.transaction(stores, mode);
+    } catch (e) {
+      this.db = null;
+      if (!this._closed) this._open().catch(() => {}); // ready for the next try
+      throw e;
+    }
+  }
+  /** All rows of an index in a range: tries once more when the database had been closed, and is empty without one. */
+  async _rows(store, index, range) {
+    const read = async () => reqP(this._tx(store).objectStore(store).index(index).getAll(range()));
+    try { return await read(); } catch { /* opening it again */ }
+    try { await this._opening; return await read(); } catch (e) { console.warn("history:", e?.message); return []; }
+  }
+  /** Store one row, opening the database again first if needed. Never throws. */
+  _add(store, row, done) {
+    const add = () => { this._tx(store, "readwrite").objectStore(store).add(row).onsuccess = (e) => done?.(e.target.result); };
+    try { add(); } catch { this._opening?.then(add).catch((e) => console.warn("history:", e?.message)); }
+  }
+
   async init() {
-    this.db = await idb(`lykta-${this.profile}`);
+    await this._open().catch((e) => console.warn("history:", e?.message));
     const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(this.key(k))) ?? d; } catch { return d; } };
     for (const n of ls("nodes", [])) this.nodes.set(n.id, n);
     this.zones = ls("zones", []);
     this.group = ls("group", null); // { link, u }: the group of families we share gateways with (link null: left it)
     this.zoneTombs = ls("zone-tombs", []); // deleted places, so a deletion syncs instead of coming back
-    const tx = this.db.transaction("events");
-    const all = await reqP(tx.objectStore("events").index("t").getAll(IDBKeyRange.lowerBound(Date.now() / 1000 - 7 * 86400)));
-    this.events = all.slice(-200).reverse();
-    const since = Date.now() / 1000 - 900;
-    const pts = await reqP(this.db.transaction("positions").objectStore("positions").index("t").getAll(IDBKeyRange.lowerBound(since)));
-    for (const p of pts) this._remember(p.node, p);
-    this.prune();
-    await this.loadTrips();
+    if (this.db) {
+      const tx = this._tx("events");
+      const all = await reqP(tx.objectStore("events").index("t").getAll(IDBKeyRange.lowerBound(Date.now() / 1000 - 7 * 86400)));
+      this.events = all.slice(-200).reverse();
+      const since = Date.now() / 1000 - 900;
+      const pts = await reqP(this._tx("positions").objectStore("positions").index("t").getAll(IDBKeyRange.lowerBound(since)));
+      for (const p of pts) this._remember(p.node, p);
+    }
+    this._onStorage = (e) => { if (e.newValue && [this.key("zones"), this.key("zone-tombs")].includes(e.key)) this._mergeStored(); };
+    addEventListener("storage", this._onStorage);
+    if (this.db) {
+      this.prune().catch((e) => console.warn("history:", e?.message));
+      await this.loadTrips();
+    }
     if (this.opts.learn) setTimeout(() => this.scheduleRebuild(), 2000); // catch up on history that arrived meanwhile
     return this;
   }
 
+  /** Lykta may be open in several windows of the same browser. They share this storage, so take in what another window
+   * changed (places, names) before writing or sharing ours; otherwise an old window would undo it. */
+  _mergeStored() {
+    const ls = (k) => { try { return JSON.parse(localStorage.getItem(this.key(k))) ?? []; } catch { return []; } };
+    const nodes = {};
+    for (const n of ls("nodes")) if (n.su) nodes[n.id] = { ...n, tracked: !!n.tracked, u: n.su };
+    this.mergeSyncState({ zones: ls("zones"), tombs: ls("zone-tombs"), nodes });
+  }
+  /** Stop listening to other windows. */
+  close() { this._closed = true; this.db?.close(); removeEventListener("storage", this._onStorage); }
+
   save() {
     clearTimeout(this._saveT);
     this._saveT = setTimeout(() => {
+      this._mergeStored();
       localStorage.setItem(this.key("nodes"), JSON.stringify([...this.nodes.values()]));
       localStorage.setItem(this.key("zones"), JSON.stringify(this.zones));
       localStorage.setItem(this.key("zone-tombs"), JSON.stringify(this.zoneTombs));
@@ -131,19 +183,19 @@ class Tracker extends EventTarget {
   async prune() {
     const cutoff = Date.now() / 1000 - this.opts.keepDays * 86400;
     for (const s of ["positions", "events"]) {
-      const tx = this.db.transaction(s, "readwrite");
+      const tx = this._tx(s, "readwrite");
       const r = tx.objectStore(s).index("t").openCursor(IDBKeyRange.upperBound(cutoff));
       r.onsuccess = () => { const c = r.result; if (c) { c.delete(); c.continue(); } };
     }
     // Trips are small and summarise routines, so they are kept longer than raw positions.
-    const tx = this.db.transaction("trips", "readwrite");
+    const tx = this._tx("trips", "readwrite");
     const r = tx.objectStore("trips").index("start").openCursor(IDBKeyRange.upperBound(Date.now() / 1000 - this.opts.tripDays * 86400));
     r.onsuccess = () => { const c = r.result; if (c) { c.delete(); c.continue(); } };
   }
 
   // ---- usual trips (learned on this device from its history; never synced or sent anywhere)
   async loadTrips() {
-    const all = await reqP(this.db.transaction("trips").objectStore("trips").getAll());
+    const all = await reqP(this._tx("trips").objectStore("trips").getAll());
     this.trips = new Map();
     for (const t of all) (this.trips.get(t.node) || this.trips.set(t.node, []).get(t.node)).push(t);
   }
@@ -165,13 +217,13 @@ class Tracker extends EventTarget {
   async rebuildTrips(ids) {
     if (!this.db || !this.opts.learn) return;
     for (const id of ids) {
-      const positions = await reqP(this.db.transaction("positions").objectStore("positions").index("node_t")
+      const positions = await reqP(this._tx("positions").objectStore("positions").index("node_t")
         .getAll(IDBKeyRange.bound([id, -Infinity], [id, Infinity])));
       if (!positions.length) continue;
       const t0 = positions[0].t;
       const derived = deriveTrips(id, positions, this.zones);
       await new Promise((res, rej) => {
-        const tx = this.db.transaction("trips", "readwrite");
+        const tx = this._tx("trips", "readwrite");
         const st = tx.objectStore("trips");
         const r = st.index("node_start").openCursor(IDBKeyRange.bound([id, t0], [id, Infinity]));
         r.onsuccess = () => {
@@ -192,15 +244,20 @@ class Tracker extends EventTarget {
     this.opts.learn = on;
     if (on) return this.scheduleRebuild();
     clearTimeout(this._rebuild.timer);
-    await reqP(this.db.transaction("trips", "readwrite").objectStore("trips").clear());
+    await reqP(this._tx("trips", "readwrite").objectStore("trips").clear());
     this.trips = new Map();
     this.emit("node", {});
   }
 
   async destroy() {
-    this.db.close();
-    await reqP(indexedDB.deleteDatabase(`lykta-${this.profile}`)).catch(() => {});
-    for (const k of ["nodes", "zones", "zone-tombs", "group", "group-rosters", "gateway-fw", "no-gateway", "device", "link-saved", "link-later"]) localStorage.removeItem(this.key(k));
+    this._closed = true;
+    this.db?.close();
+    await new Promise((res) => { // blocked: another window still has it open; it is deleted when that one lets go
+      const r = indexedDB.deleteDatabase(`lykta-${this.profile}`);
+      r.onsuccess = r.onerror = r.onblocked = res;
+    });
+    clearTimeout(this._saveT); // or it would be written back
+    for (const k of Object.keys(localStorage)) if (k.startsWith(this.key(""))) localStorage.removeItem(k);
   }
 
   // ---- nodes
@@ -300,6 +357,7 @@ class Tracker extends EventTarget {
 
   // ---- sync: settings (places + node names/colours/tracked), merged per item, last change wins
   syncState() {
+    this._mergeStored();
     const cutoff = Date.now() - 90 * 86400_000;
     this.zoneTombs = this.zoneTombs.filter((t) => t.u > cutoff);
     const nodes = {};
@@ -382,8 +440,9 @@ class Tracker extends EventTarget {
   // ---- sync: history
   /** { hour: [positions, events] } since t0 (seconds). */
   async historyCounts(t0) {
+    if (!this.db) await this._open();
     const out = {};
-    const tx = this.db.transaction(["positions", "events"]);
+    const tx = this._tx(["positions", "events"]);
     const [pos, ev] = await Promise.all([
       reqP(tx.objectStore("positions").index("t").getAll(IDBKeyRange.lowerBound(t0))),
       reqP(tx.objectStore("events").index("t").getAll(IDBKeyRange.lowerBound(t0))),
@@ -393,7 +452,8 @@ class Tracker extends EventTarget {
     return out;
   }
   async historyForHours(hours) {
-    const tx = this.db.transaction(["positions", "events"]);
+    if (!this.db) await this._open();
+    const tx = this._tx(["positions", "events"]);
     const positions = [], events = [];
     for (const h of hours.sort((a, b) => a - b)) {
       const r = IDBKeyRange.bound(h * 3600, h * 3600 + 3599.999);
@@ -405,10 +465,10 @@ class Tracker extends EventTarget {
   }
   /** Store history from another device, skipping what is already here. Returns how many were new. */
   async importHistory(positions, events) {
-    const db = this.db;
+    if (!this.db) await this._open();
     const count = { positions: 0, events: 0 };
     await new Promise((res, rej) => {
-      const tx = db.transaction(["positions", "events"], "readwrite");
+      const tx = this._tx(["positions", "events"], "readwrite");
       const ps = tx.objectStore("positions"), es = tx.objectStore("events");
       for (const p of positions) {
         if (!p || typeof p.node !== "string" || typeof p.t !== "number" || typeof p.lat !== "number" || typeof p.lon !== "number") continue;
@@ -449,7 +509,7 @@ class Tracker extends EventTarget {
     return count;
   }
   async reloadEvents() {
-    const all = await reqP(this.db.transaction("events").objectStore("events").index("t").getAll(IDBKeyRange.lowerBound(Date.now() / 1000 - 7 * 86400)));
+    const all = await this._rows("events", "t", () => IDBKeyRange.lowerBound(Date.now() / 1000 - 7 * 86400));
     this.events = all.slice(-200).reverse();
   }
 
@@ -463,9 +523,10 @@ class Tracker extends EventTarget {
   event(nodeId, kind, tpl, args, { alert = true, t, quiet = false } = {}) {
     const ev = { t: t || Date.now() / 1000, node: nodeId, kind, text: fill(tpl, args), tpl, args };
     Object.defineProperty(ev, "key", { value: "live-" + (++this._seq), enumerable: false });
-    const tx = this.db.transaction("events", "readwrite");
-    tx.objectStore("events").add(ev).onsuccess = (e) => { ev.id = e.target.result; };
-    this.events.unshift(ev);
+    this._add("events", ev, (id) => { ev.id = id; });
+    // Newest first. One about something that arrived late (or was missed) belongs further down.
+    const at = this.events.findIndex((e) => e.t <= ev.t);
+    this.events.splice(at < 0 ? this.events.length : at, 0, ev);
     this.events.length = Math.min(this.events.length, 300);
     if (!quiet) this.emit("event", { event: ev, alert });
   }
@@ -544,7 +605,7 @@ class Tracker extends EventTarget {
     if (d.heading != null && speed >= 0.8) heading = d.heading;
     const p = { node: n.id, t, lat, lon, alt: d.alt ?? null, speed, heading, sats: d.sats ?? null,
       snr: pkt.snr ?? null, rssi: pkt.rssi ?? null, hops: pkt.hops ?? null, battery: n.battery ?? null };
-    this.db.transaction("positions", "readwrite").objectStore("positions").add(p);
+    this._add("positions", p);
     this._remember(n.id, p);
     Object.assign(n, { lat, lon, alt: p.alt, sats: p.sats, precision_bits: d.precision_bits, pos_time: t, speed, heading,
       // Set only when the GPS found the position well before it was sent (trackers with a long time between positions).
@@ -739,16 +800,13 @@ class Tracker extends EventTarget {
   // ---- history
   /** Every stored position between t0 and t1 (seconds), all nodes. */
   async positionsBetween(t0, t1) {
-    const idx = this.db.transaction("positions").objectStore("positions").index("t");
-    return reqP(idx.getAll(IDBKeyRange.bound(t0, t1)));
+    return this._rows("positions", "t", () => IDBKeyRange.bound(t0, t1));
   }
   async track(nodeId, t0, t1) {
-    const idx = this.db.transaction("positions").objectStore("positions").index("node_t");
-    return reqP(idx.getAll(IDBKeyRange.bound([nodeId, t0], [nodeId, t1])));
+    return this._rows("positions", "node_t", () => IDBKeyRange.bound([nodeId, t0], [nodeId, t1]));
   }
   async eventsBetween(nodeId, t0, t1) {
-    const idx = this.db.transaction("events").objectStore("events").index("t");
-    const all = await reqP(idx.getAll(IDBKeyRange.bound(t0, t1)));
+    const all = await this._rows("events", "t", () => IDBKeyRange.bound(t0, t1));
     return all.filter((e) => !nodeId || e.node === nodeId);
   }
 

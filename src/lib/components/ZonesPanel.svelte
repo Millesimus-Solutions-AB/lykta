@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { app } from '#lib/state.svelte.js';
 	import { t } from '#lib/i18n.svelte.js';
+	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Slider } from '#lib/components/ui/slider/index.js';
@@ -11,6 +12,15 @@
 
 	const KINDS: Record<string, string> = { home: 'Home', school: 'School', activity: 'Activity', other: 'Other' }; // translated where shown
 	const upd = (id: number, patch: any) => app.tracker.updateZone(id, patch);
+	/** Deleted on all of the family's devices, so a slip of the finger can be undone. */
+	function remove(z: any) {
+		const tracker = app.tracker, { name, kind, lat, lon, radius } = z;
+		tracker.deleteZone(z.id);
+		toast(t('{name} was deleted', { name }), {
+			duration: 10000,
+			action: { label: t('Undo'), onClick: () => { if (app.tracker === tracker) tracker.addZone({ name, kind, lat, lon, radius }); } }
+		});
+	}
 </script>
 
 <div class="grid gap-3 p-4">
@@ -23,7 +33,7 @@
 	{#each app.zones as z (z.id)}
 		<div class="grid gap-3 rounded-lg border p-3">
 			<div class="flex gap-2">
-				<Input value={z.name} class="flex-1" onchange={(e) => upd(z.id, { name: e.currentTarget.value || t('Place') })} />
+				<Input value={z.name} class="flex-1" aria-label={t('Name')} onchange={(e) => upd(z.id, { name: e.currentTarget.value || t('Place') })} />
 				<Select.Root type="single" value={z.kind} onValueChange={(v) => upd(z.id, { kind: v })}>
 					<Select.Trigger class="w-28">{t(KINDS[z.kind] ?? 'Other')}</Select.Trigger>
 					<Select.Content>
@@ -35,7 +45,7 @@
 				<span class="text-muted-foreground w-16 text-xs tabular-nums">{Math.round(z.radius)} m</span>
 				<Slider type="single" min={20} max={500} step={5} value={z.radius} onValueChange={(v: number) => upd(z.id, { radius: v })} />
 				<Button size="icon-sm" variant="ghost" onclick={() => app.focus(z.lat, z.lon, 16)} aria-label={t('Show on map')}><Crosshair /></Button>
-				<Button size="icon-sm" variant="ghost" onclick={() => app.tracker.deleteZone(z.id)} aria-label={t('Delete place')}><Trash2 /></Button>
+				<Button size="icon-sm" variant="ghost" onclick={() => remove(z)} aria-label={t('Delete place')}><Trash2 /></Button>
 			</div>
 		</div>
 	{/each}

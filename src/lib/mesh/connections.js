@@ -322,9 +322,10 @@ function demoLink([lat, lon]) {
 }
 
 class DemoConn extends Conn {
-  /** homeName: "Home" in the app's language. speedup 1 = real time, so speeds on the cards are real walking and cycling speeds. */
-  constructor(tracker, homeName = "Home", speedup = 1) {
-    super(); this.kind = "demo"; this.tr = tracker; this.speedup = speedup; this.homeName = homeName;
+  /** names: { home, bike, gateway } in the app's language. speedup 1 = real time, so speeds on the cards are real walking and cycling speeds. */
+  constructor(tracker, names = {}, speedup = 1) {
+    super(); this.kind = "demo"; this.tr = tracker; this.speedup = speedup;
+    this.names = { home: "Home", bike: "Cargo bike", gateway: "Home gateway", ...names };
     this.channels = M.parseChannelInput(DEMO.channel);
     this.foreign = M.parseChannelInput(DEMO.neighbour)[0];
   }
@@ -356,7 +357,7 @@ class DemoConn extends Conn {
     this.setStatus("connecting");
     const tr = this.tr;
     if (!tr.zones.length) {
-      tr.addZone({ name: this.homeName, kind: "home", lat: DEMO.home[0], lon: DEMO.home[1], radius: 45 });
+      tr.addZone({ name: this.names.home, kind: "home", lat: DEMO.home[0], lon: DEMO.home[1], radius: 45 });
       tr.addZone({ name: "Sannaskolan", kind: "school", lat: DEMO.school[0], lon: DEMO.school[1], radius: 80 });
       tr.addZone({ name: "Majvallen", kind: "activity", lat: DEMO.practice[0], lon: DEMO.practice[1], radius: 90 });
     }
@@ -382,11 +383,11 @@ class DemoConn extends Conn {
   async seed() {
     const tr = this.tr, now = Date.now() / 1000;
     const old = now - 5 * 86400;
-    tr.onPacket(await this.info(DEMO.base, old), { quiet: true });
+    tr.onPacket(await this.info({ ...DEMO.base, long: this.names.gateway }, old), { quiet: true });
     tr.onPacket(await this.pos(DEMO.base.num, DEMO.home, old), { quiet: true });
     for (const k of DEMO.kids) {
       tr.onPacket(await this.info(k, old), { quiet: true });
-      tr.edit(M.nodeId(k.num), { tracked: true, alias: k.alias, color: k.color, kind: k.kind || "person", guard: !!k.guard, profile: k.profile });
+      tr.edit(M.nodeId(k.num), { tracked: true, alias: k.kind === "bike" ? this.names.bike : k.alias, color: k.color, kind: k.kind || "person", guard: !!k.guard, profile: k.profile });
     }
     const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
     for (const daysAgo of [3, 2, 1]) {

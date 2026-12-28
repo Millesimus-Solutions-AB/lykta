@@ -3,7 +3,7 @@
 	 * Warnings only when they matter (no recent position, low battery, movement alarm). */
 	import { app } from '#lib/state.svelte.js';
 	import { t, tb } from '#lib/i18n.svelte.js';
-	import { ago, clock, when, dur, freshness, movement, shownColor, quietText, oldFixText } from '#lib/format.js';
+	import { ago, clock, when, dur, freshness, movement, shownColor, textOn, quietText, oldFixText } from '#lib/format.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Progress } from '#lib/components/ui/progress/index.js';
 	import { KINDS, kindOf } from '#lib/kinds.js';
@@ -49,13 +49,13 @@
 >
 	<div class="flex items-center gap-3.5">
 		<button
-			class="grid size-14 shrink-0 place-items-center rounded-full text-lg font-bold text-white shadow"
-			style="background:{shownColor(n, fresh)}"
+			class="grid size-14 shrink-0 place-items-center rounded-full text-lg font-bold shadow"
+			style="background:{shownColor(n, fresh)};color:{textOn(shownColor(n, fresh))}"
 			onclick={() => app.follow(n.id)}
 			aria-label={t('Show {name} on the map', { name: n.name })}
 		>
 			{#if kindOf(n) === 'person'}
-				{(n.alias || n.short_name || n.name).slice(0, 2).toUpperCase()}
+				{[...(n.alias || n.short_name || n.name)].slice(0, 2).join('').toUpperCase()}
 			{:else}
 				<kind.icon class="size-6" />
 			{/if}
@@ -100,7 +100,7 @@
 		<div class="border-destructive/40 bg-destructive/10 mt-3.5 grid gap-2 rounded-xl border p-3 text-sm">
 			<p class="text-destructive flex items-center gap-1.5 font-medium"><Siren class="size-4 shrink-0" />{t('{name} started moving {time}', { name: n.name, time: when(n.guard_alarm) })}</p>
 			<div class="flex flex-wrap gap-1.5">
-				<Button size="sm" variant="destructive" onclick={() => app.follow(n.id)}><LocateFixed />{t('Follow it')}</Button>
+				<Button size="sm" onclick={() => app.follow(n.id)}><LocateFixed />{t('Follow it')}</Button>
 				<Button size="sm" variant="outline" onclick={() => app.tracker.edit(n.id, { guard: true })}>{t("It's fine, watch it here")}</Button>
 			</div>
 		</div>
