@@ -21,7 +21,10 @@ plugin $OWN
 plugin $DYNSEC
 plugin_opt_config_file $DIR/data/accounts.json
 CONF
-mosquitto -c "$DIR/conf" > "$DIR/log" 2>&1 & echo $! > "$DIR/broker.pid"
+# A copy, because Ubuntu 26.04 has a security rule (AppArmor) for /usr/sbin/mosquitto that also applies while an image is
+# built there, and doesn't let it read this folder.
+cp "$(command -v mosquitto)" "$DIR/mosquitto"
+"$DIR/mosquitto" -c "$DIR/conf" > "$DIR/log" 2>&1 & echo $! > "$DIR/broker.pid"
 ctrl() { mosquitto_ctrl -h 127.0.0.1 -p "$PORT" -u admin -P testing dynsec "$@" >/dev/null 2>&1; }
 n=0; until ctrl listClients; do n=$((n + 1)); [ $n -lt 30 ] || fail "it doesn't start"; sleep 1; done
 ctrl createRole listen && ctrl addRoleACL listen subscribePattern '#' allow || fail "no role could be made"
