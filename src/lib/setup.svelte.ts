@@ -4,7 +4,8 @@ import * as M from './mesh/protocol.js';
 import { t } from './i18n.svelte.js';
 import type { Kind } from './kinds.js';
 import { setServer } from './site.svelte.js';
-import { DEFAULT_BROKER, TOPIC_PREFIX, setupLink, type GroupLink } from './state.svelte.js';
+import { toast } from 'svelte-sonner';
+import { app, DEFAULT_BROKER, TOPIC_PREFIX, setupLink, type GroupLink } from './state.svelte.js';
 
 /** Broker address for home gateways: env setting, else this site's host on the TLS port. /api/info can override. */
 export const GATEWAY_MQTT =
@@ -38,6 +39,16 @@ export async function registerGroup(broker: string): Promise<GroupLink> {
 	const body = await r.json().catch(() => ({}));
 	if (!r.ok) throw new Error(body.error || `The server said no (${r.status})`);
 	return { b: body.broker || DEFAULT_BROKER, t: body.topic, u: body.username, p: body.password, k: M.b64encode(M.randomPsk()) };
+}
+/** Make a group and join it. False when it didn't work (the family has then been told why). */
+export async function createGroup(): Promise<boolean> {
+	try {
+		app.joinGroup(await registerGroup((app.profile as any).broker));
+		return true;
+	} catch (e: any) {
+		toast.error(t("Couldn't create the group"), { description: t(e.message) });
+		return false;
+	}
 }
 const DEFAULT_USER = (import.meta.env.PUBLIC_MQTT_USERNAME as string) || '';
 const DEFAULT_PASS = (import.meta.env.PUBLIC_MQTT_PASSWORD as string) || '';

@@ -14,6 +14,7 @@
 	import ZonesPanel from '#lib/components/ZonesPanel.svelte';
 	import HistoryPanel from '#lib/components/HistoryPanel.svelte';
 	import SettingsPanel from '#lib/components/SettingsPanel.svelte';
+	import GroupCard from '#lib/components/GroupCard.svelte';
 	import GroupJoin from '#lib/components/GroupJoin.svelte';
 	import SetupReplace from '#lib/components/SetupReplace.svelte';
 	import GettingStarted from '#lib/components/GettingStarted.svelte';
@@ -181,6 +182,7 @@
 							{/if}
 						{/each}
 					</section>
+					<GroupCard />
 				{:else if app.nodes.length}
 					<p class="text-muted-foreground px-4 pt-4 text-sm">
 						{#if app.simple}

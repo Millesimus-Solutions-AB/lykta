@@ -3,17 +3,17 @@
 	import { app } from '#lib/state.svelte.js';
 	import { t } from '#lib/i18n.svelte.js';
 	import { ago } from '#lib/format.js';
-	import { registerGroup } from '#lib/setup.svelte.js';
+	import { createGroup } from '#lib/setup.svelte.js';
 	import { isOlder } from '#lib/firmware.svelte.js';
 	import { firmwareRelease } from '#lib/flash.js';
 	import NoGatewayNote from './NoGatewayNote.svelte';
+	import GroupLinkForm from './GroupLinkForm.svelte';
 	import FirmwareDialog from './setup/FirmwareDialog.svelte';
-	import { groupLink, parseGroupLink } from '#lib/mesh/group.js';
-	import { brokerForLink, groupsWork, knownBroker, linkBase } from '#lib/site.svelte.js';
+	import { groupLink } from '#lib/mesh/group.js';
+	import { brokerForLink, groupsWork, linkBase } from '#lib/site.svelte.js';
 	import { toast } from 'svelte-sonner';
 	import QRCode from 'qrcode';
 	import { Button } from '#lib/components/ui/button/index.js';
-	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import Users from '@lucide/svelte/icons/users';
 	import QrCode from '@lucide/svelte/icons/qr-code';
@@ -31,7 +31,6 @@
 	firmwareRelease().then((r) => (offered = r?.version ?? null));
 	const newer = $derived(!!gw && !!offered && isOlder(gw.version, offered));
 	let busy = $state(false);
-	let pasted = $state('');
 	let share = $state(false);
 	let leaving = $state(false);
 	let qr = $state('');
@@ -39,19 +38,8 @@
 
 	async function create() {
 		busy = true;
-		try {
-			app.joinGroup(await registerGroup((app.profile as any).broker));
-		} catch (e: any) {
-			toast.error(t("Couldn't create the group"), { description: t(e.message) });
-		}
+		await createGroup();
 		busy = false;
-	}
-	function openPasted(e: Event) {
-		e.preventDefault();
-		const link = parseGroupLink(pasted);
-		if (!link) return toast.error(t("That isn't a valid group link"));
-		pasted = '';
-		app.pendingGroup = { ...(link as any), b: knownBroker((link as any).b) };
 	}
 	async function openShare() {
 		qr = '';
@@ -68,7 +56,7 @@
 	}
 </script>
 
-<section id="settings-group" class="grid scroll-mt-4 gap-2">
+<section id="settings-group" class="grid scroll-mt-16 gap-2">
 	<h4 class="font-semibold">{t('Group with other families')}</h4>
 	{#if !groupsWork() && !g}
 		<p class="text-muted-foreground text-xs">
@@ -118,10 +106,7 @@
 			</div>
 		{:else}
 			<Button variant="outline" onclick={create} disabled={busy}><Users />{t('Create a group')}</Button>
-			<form class="flex gap-2" onsubmit={openPasted}>
-				<Input bind:value={pasted} autocomplete="off" placeholder={t('Or paste a group link')} aria-label={t('Group link')} />
-				<Button type="submit" variant="outline" disabled={!pasted.trim()}>{t('Join')}</Button>
-			</form>
+			<GroupLinkForm />
 		{/if}
 		{#if newer}
 			<Button variant="outline" onclick={() => (firmware = true)}><CircleArrowUp />{t("Update the gateway's firmware")}</Button>

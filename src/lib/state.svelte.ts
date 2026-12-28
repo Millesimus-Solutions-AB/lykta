@@ -129,7 +129,7 @@ class AppState {
 	moreSettings = $state(false);
 	/** section: the id of the part to scroll to. */
 	openSettings(section?: string) {
-		this.moreSettings = true;
+		if (this.sheet === 'peek') this.sheet = 'half';
 		this.tab = 'settings';
 		if (section) void tick().then(() => document.getElementById(section)?.scrollIntoView({ block: 'start' }));
 	}
@@ -249,6 +249,7 @@ class AppState {
 		const member = await memberId(psk, link.t);
 		if (this.groupConn !== conn) return;
 		const families = () => conn.current(member).length + 1;
+		this.closeGroupCard();
 		this.group = { link, status: 'connecting', detail: '', families: families(), received: 0, last: null };
 		const update = (patch: object) => { if (this.groupConn === conn && this.group) this.group = { ...this.group, ...patch }; };
 		let published = '';
@@ -344,6 +345,13 @@ class AppState {
 	joinGroup(link: GroupLink) {
 		this.pendingGroup = null;
 		this.tracker?.setGroup(link);
+	}
+	/** The front page's card about groups: gone for good on this device once closed, or once the family has been in a group. */
+	groupCardDone = $state(true);
+	closeGroupCard() {
+		if (this.groupCardDone) return;
+		localStorage.setItem(this.tracker.key('group-card'), '1');
+		this.groupCardDone = true;
 	}
 	leaveGroup() {
 		this.tracker?.setGroup(null);
@@ -456,6 +464,7 @@ class AppState {
 
 		let conn: any;
 		this.choseNoGateway = localStorage.getItem(tr.key('no-gateway')) === '1';
+		this.groupCardDone = localStorage.getItem(tr.key('group-card')) === '1';
 		this.linkSaved = localStorage.getItem(tr.key('link-saved')) === '1';
 		this.linkLater = Number(localStorage.getItem(tr.key('link-later'))) || 0;
 		if (p.kind === 'mqtt') {

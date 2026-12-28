@@ -156,6 +156,8 @@
 		</section>
 	{/if}
 
+	{#if !app.simple}{@render group()}{/if}
+
 	{#if p?.kind === 'mqtt'}
 		<section class="grid gap-3">
 			<h4 class="font-semibold">{t('Sync between your devices')}</h4>
@@ -196,8 +198,6 @@
 		</section>
 	{/if}
 
-	{#if p?.kind === 'mqtt' && app.canGroup}<GroupPanel />{/if}
-
 	{#if p}
 		<section class="grid gap-3">
 			<h4 class="font-semibold">{t('Learn usual trips')}</h4>
@@ -214,6 +214,10 @@
 			</p>
 		</section>
 	{/if}
+{/snippet}
+
+{#snippet group()}
+	{#if p?.kind === 'mqtt' && app.canGroup}<GroupPanel />{/if}
 {/snippet}
 
 {#snippet leave()}
@@ -263,6 +267,7 @@
 			<p class="text-muted-foreground text-xs">{t('Your trackers and home gateway: names, what each tracker is on, battery and status light.')}</p>
 			<Button variant="outline" onclick={() => app.showRadios()}><RadioTower />{t('Show radios')}</Button>
 		</section>
+		{@render group()}
 	{:else}{@render advanced()}{/if}
 
 	{#if p?.kind === 'mqtt'}
