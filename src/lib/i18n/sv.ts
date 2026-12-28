@@ -794,6 +794,7 @@ export default {
 	"The radio still starts its old firmware. Use the official Meshtastic Web Flasher to update it once, then try again.": "Radion startar fortfarande sin gamla programvara. Uppdatera den en gång med Meshtastics officiella Web Flasher och försök sedan igen.",
 	"The firmware is installed, but the radio hasn't answered yet. Unplug it, plug it in again and give it a minute.": "Programvaran är installerad, men radion har inte svarat än. Dra ur den, sätt i den igen och vänta en minut.",
 	"Couldn't download the firmware. Try again.": "Kunde inte hämta programvaran. Försök igen.",
+	"Lykta couldn't confirm that this server's firmware is genuine, so it won't be installed. Update your browser if it is old, or try again later.": "Lykta kunde inte bekräfta att serverns programvara är äkta, så den installeras inte. Uppdatera webbläsaren om den är gammal, eller försök igen senare.",
 	"The download was damaged. Try again.": "Nedladdningen blev skadad. Försök igen.",
 	"This radio's chip doesn't match the firmware.": "Programvaran passar inte radions krets.",
 	"Turn every friend's home into coverage for your child": 'Låt kompisarnas hem ge täckning för ert barn',

@@ -90,7 +90,7 @@ async function benchBroker() {
       const add = Array.from({ length: Math.max(0, target - fams.length) }, (_, i) => `bench-${fams.length + i}-${crypto.randomBytes(3).toString('hex')}`);
       connectMs = []; connectErr = 0;
       await pool(add, 20, async (slug) => {
-        const acc = await createFamily(ds, slug);
+        const acc = await createFamily(ds, { slug });
         const f = { slug, ...acc, subs: [] };
         fams.push(f);
         const root = `${acc.topic}/2/e/Familj`;

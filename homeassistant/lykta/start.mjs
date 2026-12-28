@@ -89,14 +89,16 @@ function stop(code) {
 process.on('SIGTERM', () => stop(0));
 process.on('SIGINT', () => stop(0));
 
+// Caddy marks requests from the sidebar with this, so the registrar can tell them from anyone who writes the mark themselves.
+const home = crypto.randomBytes(32).toString('hex');
 const site = options.site?.replace(/\/+$/, '') || '';
 run('mosquitto', 'mosquitto', ['-c', confFile]);
 run('registrar', process.execPath, [path.join(APP, 'registrar/server.mjs')], {
   MQTT_URL: 'mqtt://127.0.0.1:1884', ADMIN_PASSWORD: password,
   GATEWAY_ADDRESS: gateway, GATEWAY_TLS: 'false',
   SITE_URL: site, BROWSER_BROKER: site ? `${site.replace(/^http/, 'ws')}/mqtt` : '', // empty: wherever the page is shown
-  REGISTRATION: options.sign_ups ? 'open' : 'closed', HOME_SIGNUPS: '1',
+  REGISTRATION: options.sign_ups ? 'open' : 'closed', HOME_SIGNUPS: '1', HOME_SECRET: home,
 });
 run('caddy', 'caddy', ['run', '--config', path.join(APP, 'Caddyfile'), '--adapter', 'caddyfile'],
-  Object.fromEntries(Object.entries(process.env).filter(([k]) => k === 'LYKTA_SRV' || k === 'LYKTA_INGRESS_FROM')));
+  { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k === 'LYKTA_SRV' || k === 'LYKTA_INGRESS_FROM')), LYKTA_HOME_SECRET: home });
 console.log(`Lykta is starting. Home gateways connect to ${gateway}.${site ? ` Own address: ${site}.` : ''}`);

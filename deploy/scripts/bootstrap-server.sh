@@ -33,7 +33,6 @@ ufw allow 80/tcp
 ufw allow 443/tcp
 ufw allow 443/udp
 ufw allow 8883/tcp
-ufw allow 1883/tcp
 ufw --force enable
 
 # Automatic security updates, with a reboot at 04:00 when the kernel needs one
@@ -51,7 +50,7 @@ systemctl enable --now unattended-upgrades fail2ban
 mkdir -p /opt/lykta
 # Daily backup of family accounts at 03:30
 echo '30 3 * * * root cd /opt/lykta/deploy && scripts/backup.sh >/dev/null 2>&1' > /etc/cron.d/lykta-backup
-# Weekly refresh of base images (Caddy, Mosquitto, Node security fixes) on Sunday 04:30
+# Weekly refresh of base images (Caddy and Node security fixes; Mosquitto has a fixed version) on Sunday 04:30
 echo '30 4 * * 0 root cd /opt/lykta/deploy && docker compose build --pull >/dev/null 2>&1 && docker compose pull -q && docker compose up -d >/dev/null 2>&1 && docker image prune -f >/dev/null 2>&1' > /etc/cron.d/lykta-refresh
 
 echo

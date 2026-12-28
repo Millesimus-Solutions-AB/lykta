@@ -150,6 +150,8 @@
 			</div>
 		{:else if !usbOk}
 			<p class="text-sm">{t('Open Lykta in Chrome or Edge on a computer, and connect the gateway with a USB cable. Phones and other browsers can\'t install firmware.')}</p>
+		{:else if release?.refused}
+			<Alert.Root variant="destructive"><TriangleAlert /><Alert.Description>{t("Lykta couldn't confirm that this server's firmware is genuine, so it won't be installed. Update your browser if it is old, or try again later.")}</Alert.Description></Alert.Root>
 		{:else if !release?.images.length}
 			<p class="text-sm">{t("This server doesn't offer the firmware.")}</p>
 		{:else}

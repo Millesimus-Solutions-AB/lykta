@@ -78,10 +78,13 @@ const GROUP = 'grp-';
 const isGroup = (name) => name.startsWith(GROUP);
 const roleOf = (name) => (isGroup(name) ? name : `fam-${name}`);
 
+/** Role that marks a new account until it is used. Its description is the day the account was made (signups.mjs). */
+export const MARK = 'new-';
+
 /** Create a family account. Its username is the slug; it can only use <prefix><slug>/#. */
-export async function createFamily(ds, slug = randomSlug()) {
+export async function createFamily(ds, { slug = randomSlug(), mark = null } = {}) {
   if (!validSlug(slug) || isGroup(slug)) throw new Error('Invalid name');
-  return createAccount(ds, slug, `${env.topicPrefix}${slug}`, [passOn()]);
+  return createAccount(ds, slug, `${env.topicPrefix}${slug}`, { extra: [passOn()], mark });
 }
 
 /** A family's gateway passes packets on to its group through its own login (it can only hold one connection), so
@@ -97,16 +100,17 @@ export async function upgradeFamilies(ds) {
 }
 
 /** Create a group account, limited to <group prefix><random name>/#. */
-export async function createGroup(ds) {
+export async function createGroup(ds, { mark = null } = {}) {
   const slug = randomSlug(12);
-  return createAccount(ds, GROUP + slug, `${env.groupPrefix}${slug}`);
+  return createAccount(ds, GROUP + slug, `${env.groupPrefix}${slug}`, { mark });
 }
 
-async function createAccount(ds, username, topic, extra = []) {
+async function createAccount(ds, username, topic, { extra = [], mark }) {
   const password = randomPassword();
   const rolename = roleOf(username);
   const acls = ['publishClientSend', 'publishClientReceive', 'subscribePattern', 'unsubscribePattern']
     .map((acltype) => ({ acltype, topic: `${topic}/#`, priority: 0, allow: true }));
+  if (mark) await ds.run([{ command: 'createRole', rolename: MARK + username, textdescription: mark }]);
   await ds.run([{ command: 'createRole', rolename, acls: [...acls, ...extra] }]);
   try {
     await ds.run([{ command: 'createClient', username, password, roles: [{ rolename }] }]);
@@ -122,6 +126,7 @@ export async function deleteFamily(ds, slug) {
   await ds.run([
     { command: 'deleteClient', username: slug },
     { command: 'deleteRole', rolename: roleOf(slug) },
+    { command: 'deleteRole', rolename: MARK + slug },
   ], { allowErrors: ['not found'] });
 }
 
