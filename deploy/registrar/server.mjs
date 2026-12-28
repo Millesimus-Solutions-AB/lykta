@@ -14,7 +14,7 @@ const cfg = {
   fromHome: process.env.HOME_SIGNUPS === '1',
 };
 
-const brokers = new Brokers();
+const brokers = new Brokers(undefined, { catchUp: true });
 const ds = brokers.main.ds; // the main server's broker: health and restarts follow it
 for (const b of brokers.list) upgradeFamilies(b.ds).catch((e) => console.error(`upgrading families on ${b.id}:`, e.message));
 
@@ -79,6 +79,7 @@ const server = http.createServer(async (req, res) => {
         registration: cfg.registration || atHome,
         groups: !cfg.fromHome, // other families have their own Home Assistant, so their gateways are never here
         topicPrefix: env.topicPrefix,
+        catchUp: brokers.main.catchUp.offered, // { hours }, or null: see catchup.mjs
         gateway: brokers.main.gateway, // where gateways go before a family is placed (and for hand-made accounts)
       });
     }

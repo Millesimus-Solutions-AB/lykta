@@ -105,7 +105,25 @@ A family's devices keep places, settings and 14 days of history in step through 
 - **Convergence** uses counts only (positions and events per hour). A device sends data only when its count is
   strictly higher, so the exchange always ends.
 
-### 3.4 Groups of families
+### 3.4 Catch-up (optional, off by default)
+
+Without it, a packet that arrives when none of the family's devices is connected is gone. A family can choose to have the
+server hold on to its packets:
+
+- **What is held:** the packets exactly as the gateway sent them, encrypted with the channel key, and when they arrived.
+  Direct messages encrypted between two radios (`PKI`) are never held.
+- **Where:** in the registrar's memory. It never writes them to disk, and offers this only while the operating system can't
+  either: no swap, or swap that stays in memory. It checks every minute and drops everything if that changes. Core dumps
+  are off.
+- **How long:** 48 hours by default. Deleted (and overwritten) when too old, at once when the family turns it off, and gone
+  when the server restarts.
+- **Who can fetch them:** only the family's own broker account, through topics below its own (`lykta/want`,
+  `lykta/missed`). The choice itself is a retained message (`lykta/keep`) that says only on or off, and when it was chosen.
+- **What it adds to the risk:** see 7. The packets are the same ones a live observer of the server could record. What
+  changes is that they can also be read out afterwards, for up to 48 hours. AES-CTR packets aren't authenticated (3.1), so
+  a dishonest server could alter, leave out or repeat them, as it can with live ones.
+
+### 3.5 Groups of families
 
 Families can lend each other their gateways. The group link (key in the URL fragment) holds a broker login for
 `msh/grp/<random>/#` and a random 256-bit group key made in the browser. The server never gets the key.
@@ -228,6 +246,8 @@ Encryption hides content, not everything. Someone running or compromising the se
   infer when a tracker is moving. **Not where.**
 - **That a group exists**, how many families are in it, when something is passed on and by which family's gateway,
   which shows which families belong together. Not the node numbers in it.
+- **With catch-up on:** the headers above for up to the last 48 hours, not only live. Someone who seizes or breaks into the
+  running server could see which radios sent something during that time and when, and could keep the ciphertext.
 - **Ciphertext sizes** of sync messages, which roughly reveal how much history a family has.
 
 Others outside the server:
@@ -266,7 +286,7 @@ Others outside the server:
 
 1. The key is made on the family's device and stays there and on their radios.
 2. The server relays and forgets. It keeps only what it needs to route: account hashes and one encrypted settings
-   message in memory.
+   message in memory, and only if the family asks for it, encrypted packets in memory for up to 48 hours.
 3. There is nothing about users to leak: no names, no e-mails, no phone numbers, no logs of who connected when.
 4. Each family is walled off by broker ACLs, and by cryptography if the walls fail.
 5. Standard, boring cryptography, used through the browser's built-in WebCrypto.

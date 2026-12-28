@@ -4,7 +4,7 @@
 
 **A friendly live map for the people, pets and things you care about, using Meshtastic trackers.**
 
-No accounts · no subscription · no positions stored on any server
+No accounts · no subscription · no server that can see where you are
 
 [Features](#features) · [How it works](#how-it-works) · [Quick start](#quick-start) · [Hosting](#hosting) ·
 [Setting up a family](#setting-up-a-family) · [Security](WHITEPAPER.md)
@@ -20,7 +20,7 @@ run off to? Is the bike still where I left it?* It also sets up the radios for y
 Meshtastic app.
 
 Positions are encrypted on the tracker and decrypted only on the family's own phones and computers. The server
-only relays ciphertext, and every family on it is walled off from the others. Several families can share one
+only relays ciphertext (and, if a family chooses, holds on to it in memory for up to 48 hours), and every family on it is walled off from the others. Several families can share one
 server, and their radios relay for each other, so coverage improves as more families join.
 
 > **Status:** early prototype for testing. Radio protocol, encryption, family isolation and sync are tested against
@@ -84,7 +84,8 @@ The pictures show the demo family. Map data © [OpenStreetMap](https://www.opens
 **Radio setup (no Meshtastic app needed)**
 - 🧙 A guided setup over Bluetooth or USB for trackers and the home gateway
 - 🔑 Creates a random 256-bit family key on your device, with full-precision positions
-- 🔋 Battery-saver, long-life and responsive position profiles
+- 🔋 Battery-saver, long-life and responsive position profiles, or your own time between positions (5 minutes to a day)
+- 📬 Optional **catch-up**: positions sent while nobody had Lykta open are held, still encrypted, in the server's memory
 - 🧩 Changes only what it needs to on the radio, in a single transaction
 - 💡 Turns a radio's blinking status light off, for a bedroom or a hidden tracker
 - 📦 Tracks each radio's firmware version and points to updates
@@ -180,6 +181,11 @@ Click **Set up my family** on the welcome screen. The guide takes about 10 minut
      (after 100 m), and every 10 minutes when still. The radio keeps listening, so it still relays and is reachable.
      Aims for several days per charge; good for a pet, a bike or an older child.
    - *Responsive*: `CLIENT` role and more frequent updates. Better tracking, shorter battery life.
+   - *Choose the time yourself*: 5 minutes to 24 hours between positions, for example every 4–6 hours for a parked
+     bike. See [Time between positions](#time-between-positions).
+
+   Every tracker also sends a **sign of life** with its battery level every 30 minutes. Meshtastic has had this switched
+   off by default since 2.7, so trackers set up with an earlier version of Lykta need their profile set once more.
 3. **Home gateway:** connect it and enter the home WiFi. The guide sets up WiFi, the MQTT uplink with **encryption
    on** (and downlink, so the family can ask trackers where they are from anywhere), and the family's broker login. The WiFi password goes straight to the radio and is never stored.
    Most gateways have no GPS, so the guide also asks where it stands (Home, or where you are now) and gives it a
@@ -227,6 +233,21 @@ Every radio step has a **Use the Meshtastic app instead** fallback, which shows 
 hand. More radios can be added later from **Settings → Set up another radio**. A partner joins with
 **Settings → Share setup link** (QR code).
 
+### Time between positions
+
+With *Choose the time yourself*, the GPS is off between positions: it wakes once per interval, finds the position, and
+is switched off again. That saves the most, because one GPS fix uses more than ten times the power of a radio message.
+
+- **Alerts come late.** The movement alarm and "left"/"arrived" can only react when there is a new position.
+- **The radio stays on.** It uses a few milliamps, and that sets the limit for how long the battery lasts however rarely
+  the GPS wakes. In return the tracker still relays, and can be switched to the search profile by a radio nearby.
+- **No view of the sky** (a cellar, a bike room): the firmware tries again at least once an hour, for up to 5 minutes, so
+  a tracker kept indoors saves less.
+- The card shows when the GPS found the position if that was well before it was sent, and warns when three signs of life
+  in a row are missing.
+
+Not yet measured on a real tracker.
+
 ### Asking a tracker where it is
 
 The ↻ button on a tracker's card asks it for its position now, whatever its profile: the radio keeps listening even
@@ -237,7 +258,7 @@ while the GPS sleeps. The card says when it answered, or that it didn't.
   it off: run the gateway setup again (or turn on *Channels → family channel → Downlink enabled* in the Meshtastic app).
 - **Connected to a radio:** the request goes straight out from that radio.
 - The answer is the tracker's latest GPS fix. With *Battery saver* or *Long life* the GPS only wakes every 2 or 5
-  minutes, so the position can be that old even though it just arrived.
+  minutes (with your own time: once per interval), so the position can be that old even though it just arrived.
 - Recent Meshtastic firmware answers the same asker at most once every 3 minutes, so the button rests that long.
 
 Not yet tested with real radios: that the gateway accepts the request from the broker and puts it on the air.
@@ -326,6 +347,23 @@ You can turn sync off per device in Settings.
   it has. When the counts match, nothing more is sent.
 - History is exchanged only while two devices are online at the same time.
 
+## Catch-up
+
+The server normally passes positions on and keeps nothing, so what a tracker sends while nobody in the family has Lykta
+open is lost. A family can choose, in the setup guide or in Settings, to have the server hold on to it. **It is off unless
+the family turns it on.**
+
+- Only the encrypted packets are held. The key never reaches the server, so whoever runs it can't see positions or names.
+- They are held in memory only and never written to disk. They are deleted after 48 hours, and at once if the family turns
+  it off or the server restarts.
+- What it does reveal to someone who gets into the running server: which radio numbers sent something during those hours,
+  and when. Not where they were.
+- The next device to open Lykta fetches them, decrypts them and adds them to the history. "Left School" and "arrived at
+  Home" get the times they happened, and are listed without alerts.
+- The server offers this only if the computer can't move memory to disk by itself. See
+  [deploy/README.md](deploy/README.md#catch-up-memory-only).
+- After a restart of the server, it starts again when one of the family's devices opens Lykta.
+
 ## Destination and ETA
 
 Lykta doesn't know where a tracker is going; it guesses, and only between places you've marked:
@@ -391,7 +429,8 @@ installing it to the home screen.**
 
 ## Limits
 
-- Alerts and history recording only happen **while Lykta is open** on some device of the family. That includes the
+- Alerts and history recording only happen **while Lykta is open** on some device of the family (with
+  [catch-up](#catch-up), the history is filled in afterwards). That includes the
   movement alarm. It also only reacts when the tracker sends a position, so a thief who switches the tracker off or
   takes it out of radio range shows up as "silent", not as moving.
 - Positions arrive only while the tracker is within radio range of a gateway, directly or via relays. Out of range,
@@ -403,7 +442,7 @@ installing it to the home screen.**
 ## Security
 
 Short version: the family key is created on your device and never reaches the server. The server relays only
-ciphertext, keeps no user data and no connection logs, and isolates each family with broker ACLs. The full threat
+ciphertext, stores no user data and no connection logs, and isolates each family with broker ACLs. The full threat
 model, cryptography, what metadata remains visible, and known limitations are in **[WHITEPAPER.md](WHITEPAPER.md)**.
 
 ## Tech stack
@@ -426,6 +465,7 @@ The Meshtastic protobuf encoding and decoding, channel encryption and radio fram
 | `src/lib/mesh/trips.js` | Learned usual trips: destination and ETA guesses from history |
 | `src/lib/i18n.svelte.ts`, `src/lib/i18n/` | Languages: `t()` lookups and the Swedish texts |
 | `src/lib/mesh/sync.js` | End-to-end encrypted sync between a family's devices |
+| `src/lib/mesh/catchup.js` | Fetches positions sent while nobody had Lykta open (server side: `deploy/registrar/catchup.mjs`) |
 | `src/lib/mesh/group.js` | Groups of families: sealed packets and tracker lists on a shared topic |
 | `src/lib/flash.ts` | Installs the gateway firmware over USB |
 | `deploy/registrar/gateway-firmware.mjs` | Fetches the gateway firmware the app offers |

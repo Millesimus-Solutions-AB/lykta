@@ -11,8 +11,10 @@
 	import RadioSetup from './RadioSetup.svelte';
 	import { parseGroupLink } from '#lib/mesh/group.js';
 	import type { SetupResult } from './RadioSetup.svelte';
-	import { PROFILE_LIST, type ProfileId } from '#lib/profiles.js';
-	import { groupsWork } from '#lib/site.svelte.js';
+	import type { ProfileId } from '#lib/profiles.js';
+	import ProfileChoice from '#lib/components/ProfileChoice.svelte';
+	import { catchUpHours, groupsWork } from '#lib/site.svelte.js';
+	import CatchUpChoice from '#lib/components/CatchUpChoice.svelte';
 	import NoGatewayNote from '#lib/components/NoGatewayNote.svelte';
 	import GatewayLocation from './GatewayLocation.svelte';
 	import PasswordInput from './PasswordInput.svelte';
@@ -29,6 +31,7 @@
 	import Lock from '@lucide/svelte/icons/lock';
 	import Download from '@lucide/svelte/icons/download';
 	import Plus from '@lucide/svelte/icons/plus';
+	import History from '@lucide/svelte/icons/history';
 	import House from '@lucide/svelte/icons/house';
 	import Footprints from '@lucide/svelte/icons/footprints';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -43,7 +46,6 @@
 	let trackerKind = $state<Kind>('person');
 	const kindInfo = $derived(KINDS[trackerKind]);
 	let profile = $state<ProfileId>('battery');
-	const PROFILES = PROFILE_LIST;
 	let addingTracker = $state(true);
 	let wifiSsid = $state('');
 	let wifiPass = $state('');
@@ -156,6 +158,7 @@
 		starting = false;
 		if (!ok) return;
 		if (savedLink) app.markLinkSaved();
+		if (d.catchUp && catchUpHours()) app.setCatchUp(true);
 		for (const k of d.trackers.filter((k) => k.id.startsWith('!'))) {
 			app.tracker.node(k.id);
 			app.tracker.edit(k.id, {
@@ -319,18 +322,7 @@
 							<Label for="kn">{t('Name')}</Label>
 							<Input id="kn" bind:value={trackerName} placeholder={kindInfo.placeholder} maxlength={30} />
 						</div>
-						<div class="grid gap-2 sm:grid-cols-3">
-							{#each PROFILES as p (p.id)}
-								<button
-									class="rounded-lg border p-3 text-left text-sm {profile === p.id ? 'border-primary ring-primary/30 ring-2' : ''}"
-									aria-pressed={profile === p.id}
-									onclick={() => (profile = p.id)}
-								>
-									<div class="flex items-center gap-2 font-medium"><p.icon class="size-4" />{t(p.label)}</div>
-									<p class="text-muted-foreground mt-1 text-xs">{t(p.hint)}</p>
-								</button>
-							{/each}
-						</div>
+						<ProfileChoice bind:value={profile} kind={trackerKind} />
 						{#if manual}
 							<ManualSetup {link} kind="tracker" psk={family?.psk} />
 							<Button variant="outline" onclick={() => { if (trackerName.trim()) { d.trackers = [...d.trackers, { id: '', name: trackerName.trim(), kind: trackerKind }]; trackerName = ''; addingTracker = false; } manual = false; }}>
@@ -450,7 +442,7 @@
 			<Card.Root>
 				<Card.Header>
 					<Card.Title class="text-lg sm:text-xl">{t("You're all set")}</Card.Title>
-					<Card.Description>{t("Two last things, then you'll see the map.")}</Card.Description>
+					<Card.Description>{t("A few last things, then you'll see the map.")}</Card.Description>
 				</Card.Header>
 				<Card.Content class="grid gap-4">
 					<div class="grid gap-2 rounded-lg border p-3">
@@ -460,6 +452,13 @@
 						</p>
 						<Button variant="outline" onclick={downloadBackup}><Download />{t('Download backup')}</Button>
 					</div>
+					{#if catchUpHours() && !(d.noGateway && !d.gatewayId)}
+						<div class="grid gap-3 rounded-lg border p-3 text-sm">
+							<div class="flex items-center gap-2 font-medium"><History class="size-4" />{t('Positions sent while nobody has Lykta open')}</div>
+							<CatchUpChoice on={!!d.catchUp} onChange={(on) => (d.catchUp = on)} />
+							<p class="text-muted-foreground text-xs">{t('It applies to the whole family. You can change it at any time in Settings.')}</p>
+						</div>
+					{/if}
 					<div class="grid gap-2 rounded-lg border p-3 text-sm">
 						<div class="flex items-center gap-2 font-medium"><Footprints class="size-4" />{t('What happens next')}</div>
 						<ul class="text-muted-foreground list-disc space-y-1 pl-5">

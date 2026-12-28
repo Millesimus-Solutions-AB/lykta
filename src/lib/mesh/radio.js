@@ -21,9 +21,26 @@ export const TRACKER_PROFILES = {
   // only while searching (lost pet, missing bike): GPS always on, reports every minute even when still. Hours, not days.
   search: { role: 5, intervalSecs: 60, minDistance: 10, minIntervalSecs: 30, gpsUpdateSecs: 10 },
 };
+/** A time between positions that the family chose: "every:14400" (s). Kept as text, so it is stored, synced and restored
+ * after a search like the other profiles. */
+export const everySecs = (id) => { const m = /^every:(\d+)$/.exec(id ?? ""); return m ? Math.min(86400, Math.max(300, +m[1])) : 0; };
+/** The radio settings for a profile. With a chosen time, the GPS is off between positions: it wakes once per interval, and
+ * a tracker that has moved then reports right away. (Without a view of the sky the firmware tries again at least every
+ * hour, for up to 5 minutes.) The radio keeps listening, and still sends its heartbeat. */
+export function trackerProfile(id) {
+  const s = everySecs(id);
+  // sendFixTime: the firmware stamps a position with when it was sent, which can be hours after the GPS found it.
+  if (s) return { role: 5, intervalSecs: Math.max(600, s), minDistance: 100, minIntervalSecs: 60, gpsUpdateSecs: s, sendFixTime: true };
+  return TRACKER_PROFILES[id];
+}
+/** The longest a tracker with this profile goes between positions (s): standing still, the ready-made ones report every 10 minutes. */
+export const longestGap = (id) => Math.max(600, everySecs(id));
 const CFG = { device: 1, position: 2, network: 4, lora: 6, bluetooth: 7, security: 8 };   // Config oneof fields
+/** Every tracker says it is alive, with its battery level, this often (s), also when positions are hours apart. One such
+ * message costs about a twentieth of a GPS fix. */
+export const HEARTBEAT_S = 30 * 60;
 const CONFIG_TYPE = { device: 0, position: 1 };                   // AdminMessage.ConfigType (get_config_request)
-const MOD = { mqtt: 1 };                                          // ModuleConfig oneof fields
+const MOD = { mqtt: 1, telemetry: 6 };                                          // ModuleConfig oneof fields
 const CHANNEL_ROLE = { DISABLED: 0, PRIMARY: 1, SECONDARY: 2 };
 const ADMIN_APP = 6;
 
@@ -39,6 +56,7 @@ export const admin = {
   setConfig: (field, bytes) => new PBW().msg(34, new PBW().bytes(field, bytes)).done(),
   setModuleConfig: (field, bytes) => new PBW().msg(35, new PBW().bytes(field, bytes)).done(),
   // set_fixed_position: a Position with latitude_i, longitude_i, altitude and location_source = LOC_MANUAL
+  getModuleConfig: (type) => new PBW().varint(7, type).done(),   // get_module_config_request
   getConfig: (type) => new PBW().varint(5, type).done(),         // get_config_request
   setFixedPosition: ({ lat, lon, alt = 0 }) => new PBW().msg(41, new PBW()
     .sfixed32(1, Math.round(lat * 1e7)).sfixed32(2, Math.round(lon * 1e7)).varint(3, Math.max(0, Math.round(alt))).varint(5, 1)).done(),
@@ -61,7 +79,7 @@ const patch = {
     if (light != null) w.varint(12, light ? 0 : 1);   // led_heartbeat_disabled
     return w.done();
   },
-  trackerPosition: ({ intervalSecs = 120, minDistance = 25, minIntervalSecs = 30, gpsUpdateSecs = 30 }) => new PBW()
+  trackerPosition: ({ intervalSecs = 120, minDistance = 25, minIntervalSecs = 30, gpsUpdateSecs = 30, sendFixTime = false }) => new PBW()
     .varint(1, intervalSecs)          // position_broadcast_secs (max interval while standing still)
     .varint(2, 1)                     // position_broadcast_smart_enabled
     .varint(3, 0)                     // fixed_position off
@@ -69,7 +87,12 @@ const patch = {
     .varint(10, minDistance)          // broadcast_smart_minimum_distance (m)
     .varint(11, minIntervalSecs)      // broadcast_smart_minimum_interval_secs
     .varint(13, 1)                    // gps_mode = ENABLED
-    .varint(7, 811)                   // position_flags: altitude, DOP, satellites, heading and GPS speed (for walking/cycling)
+    .varint(7, 811 + (sendFixTime ? 128 : 0))                   // position_flags: altitude, DOP, satellites, heading and GPS speed (for walking/cycling)
+    .done(),
+  // Off by default since firmware 2.7, and then the battery level never arrives.
+  heartbeat: () => new PBW()
+    .varint(1, HEARTBEAT_S)           // device_update_interval
+    .varint(14, 1)                    // device_telemetry_enabled
     .done(),
   // A gateway stands still: it reports where it was placed instead of using a GPS (often missing, or without a fix
   // indoors), and says so only once an hour.
@@ -174,9 +197,10 @@ export async function planFor(conn, { kind, family, name, shortName, profile = "
   if (family?.psk && conn.config[CFG.bluetooth])
     steps.push(["Bluetooth PIN", admin.setConfig(CFG.bluetooth, concat(cur(CFG.bluetooth), patch.bluetoothPin(await familyPin(family.psk))))]);
   if (kind === "tracker") {
-    const p = TRACKER_PROFILES[profile] ?? TRACKER_PROFILES.battery;
+    const p = trackerProfile(profile) ?? TRACKER_PROFILES.battery;
     steps.push(["Role", admin.setConfig(CFG.device, concat(cur(CFG.device), patch.device({ role: p.role, light })))]);
     steps.push(["Position reporting", admin.setConfig(CFG.position, concat(cur(CFG.position), patch.trackerPosition(p)))]);
+    steps.push(["Battery level", admin.setModuleConfig(MOD.telemetry, concat(curMod(MOD.telemetry), patch.heartbeat()))]);
     // Let the family's own radios change it later over the mesh (remote admin, public-key signed).
     const keys = adminKeys.map((k) => b64decode(k)).filter((k) => k.length === 32);
     if (keys.length && conn.config[CFG.security])
@@ -341,24 +365,25 @@ function exchange(conn, to, adminBytes, { publicKey, wantResponse, timeoutMs = 6
  * target: { num, publicKey? (base64) }. Resolves once the tracker has confirmed the change; it then restarts.
  */
 export async function remoteSetProfile(conn, target, profileId, onProgress = () => {}) {
-  const p = TRACKER_PROFILES[profileId];
+  const p = trackerProfile(profileId);
   if (!p) throw new Error("Unknown profile");
   const to = target.num >>> 0;
   const publicKey = target.publicKey ? b64decode(target.publicKey) : undefined;
-  const ask = async (type) => {
+  const ask = async (request) => {
     // One retry: a single LoRa packet is easily lost.
     for (let attempt = 0; ; attempt++) {
-      try { return await exchange(conn, to, admin.getConfig(type), { publicKey, wantResponse: true }); }
+      try { return await exchange(conn, to, request, { publicKey, wantResponse: true }); }
       catch (e) { if (attempt || e.code !== "TIMEOUT") throw e; }
     }
   };
   onProgress("Asking the tracker for its settings", 0, 5);
-  const devReply = await ask(CONFIG_TYPE.device);
+  const devReply = await ask(admin.getConfig(CONFIG_TYPE.device));
   onProgress("Asking the tracker for its settings", 1, 5);
-  const posReply = await ask(CONFIG_TYPE.position);
+  const posReply = await ask(admin.getConfig(CONFIG_TYPE.position));
+  const telReply = await ask(admin.getModuleConfig(5)); // ModuleConfigType.TELEMETRY_CONFIG
   const passkey = F.bytes(posReply, 101) || F.bytes(devReply, 101);
-  const section = (reply, field) => { const c = F.bytes(reply, 6); return (c && F.bytes(pbDecode(c), field)) || new Uint8Array(); };
-  const device = section(devReply, CFG.device), position = section(posReply, CFG.position);
+  const section = (reply, field, tag = 6) => { const c = F.bytes(reply, tag); return (c && F.bytes(pbDecode(c), field)) || new Uint8Array(); };
+  const device = section(devReply, CFG.device), position = section(posReply, CFG.position), telemetry = section(telReply, MOD.telemetry, 8);
   if (!passkey) throw new RemoteError("NOT_AUTHORIZED");
   const withKey = (adminBytes) => concat(adminBytes, new PBW().bytes(101, passkey).done());
   const send = (adminBytes, timeoutMs) => exchange(conn, to, withKey(adminBytes), { publicKey, timeoutMs });
@@ -371,6 +396,8 @@ export async function remoteSetProfile(conn, target, profileId, onProgress = () 
     onProgress("Sending the new settings", 3, 5);
     await send(admin.setConfig(CFG.device, concat(device, patch.device({ role: p.role }))));
   }
+  // After the role, which has defaults of its own for this.
+  await send(admin.setModuleConfig(MOD.telemetry, concat(telemetry, patch.heartbeat())));
   onProgress("Saving and restarting", 4, 5);
   // The tracker saves and restarts on commit, so its receipt can get lost: everything before it was confirmed.
   try { await send(admin.commit(), 30000); return { confirmed: true }; }

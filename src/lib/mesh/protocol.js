@@ -164,7 +164,7 @@ function parseData(data) {
     if (lat == null || lon == null) return { type: F.u32(data, 3) ? "position-request" : null };
     return { type: "position", data: {
       lat: lat * 1e-7, lon: lon * 1e-7, alt: F.i32(p, 3), time: F.u32(p, 4) || F.u32(p, 7),
-      ...gpsMotion(p), sats: F.u32(p, 19), precision_bits: F.u32(p, 23) }, sent: F.u32(p, 4) || F.u32(p, 7) };
+      fix_time: F.u32(p, 7), ...gpsMotion(p), sats: F.u32(p, 19), precision_bits: F.u32(p, 23) }, sent: F.u32(p, 4) || F.u32(p, 7) };
   }
   if (port === PORT.NODEINFO) {
     const u = pbDecode(pl);
@@ -191,8 +191,8 @@ function userData(u) {
     public_key: pk && pk.length === 32 ? b64encode(pk) : undefined };
 }
 
-/** Decode one MQTT ServiceEnvelope. Returns a normalised packet, or null if it is not ours. */
-async function decodeEnvelope(bytes, channels) {
+/** Decode one MQTT ServiceEnvelope. Returns a normalised packet, or null if it is not ours. at: when it arrived (s), if not now. */
+async function decodeEnvelope(bytes, channels, at) {
   let env, mp;
   try { env = pbDecode(bytes); mp = F.msg(env, 1); } catch (e) { return null; }
   if (!mp) return null;
@@ -212,14 +212,13 @@ async function decodeEnvelope(bytes, channels) {
     channel = channels.find((ch) => !ch.key && ch.hash === chHash);
     if (!channel) return null;  // unencrypted packet from someone else's channel
   } else return null;
-  return normalize(mp, data, channel.name, F.str(env, 3));
+  return normalize(mp, data, channel.name, F.str(env, 3), at);
 }
 
-function normalize(mp, data, channelName, gateway) {
+function normalize(mp, data, channelName, gateway, now = Date.now() / 1000) {
   const from = F.u32(mp, 1);
   const hopStart = F.u32(mp, 15), hopLimit = F.u32(mp, 9);
   const rx = F.u32(mp, 7);
-  const now = Date.now() / 1000;
   return {
     from: nodeId(from), num: from >>> 0, id: F.u32(mp, 6) || 0,
     t: rx && rx > 1577836800 && rx < now + 300 ? rx : now,  // ignore unset/future gateway clocks

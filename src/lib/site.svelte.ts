@@ -11,11 +11,15 @@ export const DEFAULT_BROKER =
 
 let publicSite = $state<string | null>(null);
 let groups = $state(!inHomeAssistant);
+let catchUp = $state(0);
 /** From /api/info. site: the server's own public address (https://…), if it has one besides Home Assistant. */
-export function setServer(info: { site?: string | null; groups?: boolean } | null) {
+export function setServer(info: { site?: string | null; groups?: boolean; catchUp?: { hours: number } | null } | null) {
+	catchUp = info?.catchUp?.hours ?? 0;
 	publicSite = info?.site?.replace(/\/+$/, '') || null;
 	if (info?.groups === false) groups = false;
 }
+/** How many hours this server can keep a family's packets in its memory, if they want (mesh/catchup.js). 0: not offered. */
+export const catchUpHours = () => catchUp;
 /** Groups need the families' gateways on the same server. In the Home Assistant app each family has its own. */
 export const groupsWork = () => groups;
 

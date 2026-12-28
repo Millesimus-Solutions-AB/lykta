@@ -46,6 +46,10 @@ same Lykta server, and here each family has its own.
 Accounts (a random name and a password hash) in the app's own folder, which is part of Home Assistant's backups. No
 positions: history stays on your phones and computers.
 
+The setup guide may offer to hold on to positions sent while nobody had Lykta open. They stay encrypted, are held in memory
+only and are deleted after 48 hours. The choice is off unless you turn it on, and it isn't offered if Home Assistant's
+computer uses swap on its disk, because memory could then be saved there.
+
 ## If something doesn't work
 
 - **The home gateway doesn't come online**: look in the app's **Log**, which says which address gateways should use.

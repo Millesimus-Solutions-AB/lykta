@@ -2,6 +2,7 @@
 // machines (deploy/broker/) and are listed in BROKERS. Each new family goes to the broker with the fewest families;
 // a family then stays on its broker, because its home gateway and setup link carry that broker's address.
 import { Dynsec, env, listFamilies, listGroups } from './lib.mjs';
+import { CatchUp } from './catchup.mjs';
 
 /** BROKERS=b.track.example.org,c.track.example.org  →  extra brokers, reached by the registrar over TLS (8883). */
 export function brokerList() {
@@ -27,8 +28,10 @@ export function brokerList() {
 }
 
 export class Brokers {
-  constructor(list = brokerList()) {
+  /** catchUp: only for the server itself; the admin script doesn't keep anything. */
+  constructor(list = brokerList(), { catchUp = false } = {}) {
     this.list = list.map((b) => ({ ...b, ds: new Dynsec({ url: b.adminUrl }), families: null }));
+    if (catchUp) for (const b of this.list) b.catchUp = new CatchUp(b.ds);
     this.refresh();
     this.timer = setInterval(() => this.refresh(), 10 * 60_000);
     this.timer.unref?.();
@@ -37,7 +40,11 @@ export class Brokers {
   /** Recount families per broker (also catches families added or removed with the admin script). */
   async refresh() {
     await Promise.all(this.list.map(async (b) => {
-      try { b.families = (await listFamilies(b.ds)).length; } catch { /* unreachable: keep the last count */ }
+      try {
+        const asked = Date.now(), slugs = await listFamilies(b.ds);
+        b.families = slugs.length;
+        b.catchUp?.only(slugs, asked);
+      } catch { /* unreachable: keep the last count */ }
     }));
   }
   /** Reachable broker with the fewest families. */
@@ -55,5 +62,5 @@ export class Brokers {
     for (const b of this.list) if ((await list(b.ds).catch(() => [])).includes(slug)) return b;
     return null;
   }
-  close() { clearInterval(this.timer); for (const b of this.list) b.ds.close(); }
+  close() { clearInterval(this.timer); for (const b of this.list) { b.catchUp?.close(); b.ds.close(); } }
 }

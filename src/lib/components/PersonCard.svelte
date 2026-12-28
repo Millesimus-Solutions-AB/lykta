@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { app } from '#lib/state.svelte.js';
 	import { t, tb } from '#lib/i18n.svelte.js';
-	import { ago, ahead, clock, when, dist, dur, kmh, compass, freshness, movement, shownColor, quietText } from '#lib/format.js';
+	import { ago, ahead, clock, when, dist, dur, kmh, compass, freshness, movement, shownColor, quietText, oldFixText } from '#lib/format.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Progress } from '#lib/components/ui/progress/index.js';
@@ -100,6 +100,10 @@
 	{#if n.pos_time && fresh !== 'fresh'}
 		<p class="bg-muted text-muted-foreground mt-3 flex items-start gap-1.5 rounded-lg px-2.5 py-2 text-xs">
 			<WifiOff class="mt-px size-3.5 shrink-0" />{quietText(n, app.now)}
+		</p>
+	{:else if oldFixText(n, app.now)}
+		<p class="bg-muted text-muted-foreground mt-3 flex items-start gap-1.5 rounded-lg px-2.5 py-2 text-xs">
+			<History class="mt-px size-3.5 shrink-0" />{oldFixText(n, app.now)}
 		</p>
 	{/if}
 

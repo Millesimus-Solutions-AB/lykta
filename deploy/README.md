@@ -18,7 +18,7 @@ gateways ─8883─▶ Mosquitto (MQTT over TLS, same certificate)  ·  1883 pla
 - **No personal data.** A family account is a random name (`msh/fam/k3x9q2m7ab`) plus a password hash. Positions are
   end-to-end encrypted by the radios (AES-256); the broker can't read them and keeps nothing on disk
   (`persistence false`). The only thing it holds, in memory, is each family's latest encrypted settings message used
-  by device sync (a few hundred bytes of ciphertext).
+  by device sync (a few hundred bytes of ciphertext). Families can also choose [catch-up](#catch-up-memory-only).
   No access logs, no connection logs.
 - **Families are isolated.** Each account may only publish and subscribe below its own topic. Wildcards such as
   `msh/fam/#` are refused, so a family can't even see when another family's radios are active.
@@ -108,6 +108,26 @@ Groups (families sharing gateways) are separate accounts named `grp-…`, create
 Families may send to groups' packet topics but not listen to them. Families created before this get the permission when
 the registrar starts.
 `list` shows them and `remove grp-…` deletes one.
+
+## Catch-up (memory only)
+
+Families can choose to have their encrypted packets held for up to 48 hours, so that positions sent while nobody had
+Lykta open aren't lost. It is off for every family until they turn it on. The registrar holds the packets in its own memory
+and never writes them to disk: at most 2 MB per family and 64 MB in all, oldest deleted first.
+
+A computer can move memory to disk by itself (swap). So the app offers catch-up only while that can't happen, checks it
+every minute, and drops everything if it changes. One of these is enough:
+
+- the server has no swap, or only compressed memory (zram) without a file behind it, or
+- Docker can enforce `memswap_limit` (most servers with cgroup v2; not Raspberry Pi OS by default).
+
+`docker compose logs registrar` says why if it isn't offered. Raspberry Pi OS lets zram overflow to a file on the SD card.
+Hibernation, and snapshots of a virtual machine that include its memory, also save memory to disk: avoid them.
+
+Set `CATCH_UP_HOURS` in `.env` to change the 48 hours, or to `0` to not offer it.
+
+To test the server side: `CATCH_UP_TESTING=1 MQTT_URL=… ADMIN_PASSWORD=… node --test registrar/catchup.test.mjs`, against a
+broker of its own. Never set `CATCH_UP_TESTING` on a real server: it skips the swap check.
 
 ## Backups and restore
 

@@ -7,7 +7,8 @@
 	import { BleConn, SerialConn } from '#lib/mesh/connections.js';
 	import { remoteSetProfile, ownPublicKey } from '#lib/mesh/radio.js';
 	import { guessRegion } from '#lib/setup.svelte.js';
-	import { PROFILE_LIST, profileOf, type ProfileId } from '#lib/profiles.js';
+	import { PROFILE_LIST, profileLabel, type ProfileId } from '#lib/profiles.js';
+	import ProfileChoice from './ProfileChoice.svelte';
 	import { holdUpdates } from '#lib/updates.svelte.js';
 	import { untrack } from 'svelte';
 	import RadioSetup from './setup/RadioSetup.svelte';
@@ -41,7 +42,7 @@
 	let conn: any = null;
 	let ownConn = false; // a connection opened here (closed again), not the app's own
 
-	const current = $derived(profileOf(node?.profile));
+	const current = $derived(profileLabel(node?.profile));
 	const trusted = $derived<string[]>(node?.admin_keys ?? []);
 	// The app itself may already be connected to a radio over Bluetooth/USB: use that one.
 	const appRadio = $derived(app.conn?.myNum != null && app.conn?.config && app.conn?.canSend ? app.conn : null);
@@ -138,14 +139,14 @@
 		<Dialog.Header>
 			<Dialog.Title>{t('Battery and updates for {name}', { name: node?.name ?? '' })}</Dialog.Title>
 			<Dialog.Description>
-				{current ? t('Now: {profile}', { profile: t(current.label) }) : t("Lykta doesn't know which profile it has now (it was set up before Lykta remembered it).")}
+				{current ? t('Now: {profile}', { profile: current }) : t("Lykta doesn't know which profile it has now (it was set up before Lykta remembered it).")}
 			</Dialog.Description>
 		</Dialog.Header>
 
 		{#if phase === 'done'}
 			<div class="grid gap-2">
 				<div class="text-success flex items-center gap-2 text-sm font-medium">
-					<Check class="size-4" />{t('{name} now uses {profile}.', { name: node.name, profile: t(profileOf(choice)!.label) })}
+					<Check class="size-4" />{t('{name} now uses {profile}.', { name: node.name, profile: profileLabel(choice) })}
 				</div>
 				<p class="text-muted-foreground text-xs">
 					{confirmed
@@ -157,19 +158,7 @@
 		{:else}
 			<div class="grid gap-4">
 				{#if intro}<p class="text-muted-foreground text-sm">{intro}</p>{/if}
-				<div class="grid gap-2 {profiles.length > 1 ? 'sm:grid-cols-3' : ''}">
-					{#each profiles as pr (pr.id)}
-						<button
-							class="rounded-lg border p-3 text-left text-sm {choice === pr.id ? 'border-primary ring-primary/30 ring-2' : ''}"
-							aria-pressed={choice === pr.id}
-							disabled={phase === 'sending'}
-							onclick={() => (choice = pr.id)}
-						>
-							<div class="flex items-center gap-2 font-medium"><pr.icon class="size-4" />{t(pr.label)}</div>
-							<p class="text-muted-foreground mt-1 text-xs">{t(pr.hint)}</p>
-						</button>
-					{/each}
-				</div>
+				<ProfileChoice bind:value={choice} kind={node?.kind} {profiles} disabled={phase === 'sending'} />
 
 				<div class="grid grid-cols-2 gap-1 rounded-lg border p-1 text-sm" role="tablist">
 					<button role="tab" aria-selected={how === 'remote'} class="rounded-md px-2 py-1.5 {how === 'remote' ? 'bg-muted font-medium' : ''}" disabled={phase === 'sending' || phase === 'connecting'} onclick={() => (how = 'remote')}>
@@ -225,7 +214,7 @@
 								<p class="text-muted-foreground text-xs">{t(progress.label)}… {t('Each step goes over the air and can take up to a minute.')}</p>
 							</div>
 						{:else}
-							<Button size="lg" disabled={!radio.key} onclick={send}>{t('Switch to {profile}', { profile: t(profileOf(choice)!.label) })}</Button>
+							<Button size="lg" disabled={!radio.key} onclick={send}>{t('Switch to {profile}', { profile: profileLabel(choice) })}</Button>
 						{/if}
 					{/if}
 
@@ -249,7 +238,7 @@
 							{family}
 							profile={choice}
 							adminKeys={app.tracker.adminKeys()}
-							actionLabel={t('Switch to {profile}', { profile: t(profileOf(choice)!.label) })}
+							actionLabel={t('Switch to {profile}', { profile: profileLabel(choice) })}
 							onDone={directDone}
 						/>
 					{/key}

@@ -3,7 +3,7 @@
 	 * Warnings only when they matter (no recent position, low battery, movement alarm). */
 	import { app } from '#lib/state.svelte.js';
 	import { t, tb } from '#lib/i18n.svelte.js';
-	import { ago, clock, when, dur, freshness, movement, shownColor, quietText } from '#lib/format.js';
+	import { ago, clock, when, dur, freshness, movement, shownColor, quietText, oldFixText } from '#lib/format.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Progress } from '#lib/components/ui/progress/index.js';
 	import { KINDS, kindOf } from '#lib/kinds.js';
@@ -16,6 +16,7 @@
 	import Navigation from '@lucide/svelte/icons/navigation';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import BatteryLow from '@lucide/svelte/icons/battery-low';
+	import History from '@lucide/svelte/icons/history';
 	import WifiOff from '@lucide/svelte/icons/wifi-off';
 	import Siren from '@lucide/svelte/icons/siren';
 
@@ -79,6 +80,10 @@
 	{#if n.pos_time && fresh !== 'fresh'}
 		<p class="bg-muted text-muted-foreground mt-3 flex items-start gap-2 rounded-lg px-2.5 py-2 text-sm">
 			<WifiOff class="mt-0.5 size-4 shrink-0" />{quietText(n, app.now)}
+		</p>
+	{:else if oldFixText(n, app.now)}
+		<p class="bg-muted text-muted-foreground mt-3 flex items-start gap-2 rounded-lg px-2.5 py-2 text-sm">
+			<History class="mt-0.5 size-4 shrink-0" />{oldFixText(n, app.now)}
 		</p>
 	{/if}
 

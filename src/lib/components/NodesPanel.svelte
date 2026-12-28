@@ -14,7 +14,7 @@
 	import Lightbulb from '@lucide/svelte/icons/lightbulb';
 	import StatusLightDialog from './setup/StatusLightDialog.svelte';
 	import TrackerProfileDialog from './TrackerProfileDialog.svelte';
-	import { profileOf } from '#lib/profiles.js';
+	import { profileLabel } from '#lib/profiles.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { KINDS, KIND_LIST, kindOf } from '#lib/kinds.js';
 	import { isLykta } from '#lib/flash.js';
@@ -133,7 +133,7 @@
 					{/if}
 					{#if n.tracked && !n.is_gateway}
 						<Button variant="outline" size="sm" class="justify-start" onclick={() => { profileFor = n.id; profileOpen = true; }}>
-							<BatteryMedium />{t('Battery and updates')}{#if profileOf(n.profile)}<span class="text-muted-foreground ml-auto text-xs">{t(profileOf(n.profile)!.label)}</span>{/if}
+							<BatteryMedium />{t('Battery and updates')}{#if profileLabel(n.profile)}<span class="text-muted-foreground ml-auto text-xs">{profileLabel(n.profile)}</span>{/if}
 						</Button>
 					{/if}
 					<Button variant="outline" size="sm" class="justify-start" onclick={() => { lightFor = n.id; lightOpen = true; }}><Lightbulb />{t('Status light')}</Button>

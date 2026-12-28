@@ -1,4 +1,6 @@
 import { i18n, t } from './i18n.svelte.js';
+import { everySecs } from './mesh/radio.js';
+import { SILENT_S, staleAfter } from './mesh/tracker.js';
 
 /** A date in the current language, Swedish style ("Sat, 5 Dec" / "lör 5 dec"; no period after the month). */
 export const date = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleDateString(i18n.locale, o).replace(/\.$/, '');
@@ -59,17 +61,20 @@ export function compass(deg: number | null | undefined) {
 /** How long a tracker may be silent before it is shown as quiet (s): about two reports missed in a row. How often one
  * reports depends on its profile (TRACKER_PROFILES in mesh/radio.js), and standing still it is only every 10 minutes. */
 function quietAfter(n: any) {
+	const every = everySecs(n.profile); // a time the family chose
+	if (every) return Math.max(n.zone != null ? 25 * 60 : 12 * 60, every * 1.2 + 120);
 	if (n.zone != null) return 25 * 60;
 	if ((n.speed ?? 0) <= 0.5) return 12 * 60;
 	return ({ longlife: 12, twoway: 3, search: 3 }[n.profile as string] ?? 4) * 60;
 }
 
 /** Freshness of a position: 'fresh', 'aging' (quiet: reports are missing) or 'stale' (nothing for a long time). */
-export function freshness(n: any, now: number, staleMin = 15) {
+export function freshness(n: any, now: number) {
 	if (n.stale) return 'stale';
 	const age = now - (n.pos_time || 0);
-	if (age < quietAfter(n)) return 'fresh';
-	return n.zone != null || age < staleMin * 60 ? 'aging' : 'stale';
+	const alive = !everySecs(n.profile) || now - n.last_heard < SILENT_S;
+	if (age < quietAfter(n) && alive) return 'fresh';
+	return n.zone != null || age < staleAfter(n.profile) ? 'aging' : 'stale';
 }
 
 /** A tracker's colour on the map and its card: grey with a hint of its colour when quiet, darker grey when nothing has been heard for a long time. */
@@ -84,11 +89,18 @@ export function quietText(n: any, now: number) {
 		: t('Last heard {ago}. The map shows where it was then.', { ago: pos });
 }
 
+/** When positions come rarely: how old the position is, and that the tracker itself is alive. */
+export function oldFixText(n: any, now: number) {
+	const from = n.fix_time || n.pos_time;
+	if (!from || !(n.fix_time || everySecs(n.profile)) || n.last_heard - from < 600) return '';
+	return t('The tracker was heard {ago}. The position is from {pos}.', { ago: ago(n.last_heard, now), pos: when(from) });
+}
+
 /** How someone is moving. Trackers report about every 1–2 minutes while moving (battery saver), so this is an
  * average over the last few minutes, and it says "was" once the last position is older than a moving tracker
  * would normally send. */
 export function movement(n: any, now: number) {
-	const age = now - (n.pos_time || 0);
+	const age = now - (n.fix_time || n.pos_time || 0);
 	// Prefer the speed averaged over the recent path; fall back to the GPS speed of the last fix.
 	const v = n.trip?.avg_speed ?? n.speed ?? 0;
 	const what = n.kind || 'person';

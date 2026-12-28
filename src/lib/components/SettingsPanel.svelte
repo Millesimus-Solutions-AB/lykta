@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { mustPaste } from '#lib/site.svelte.js';
+	import { catchUpHours, mustPaste } from '#lib/site.svelte.js';
+	import CatchUpChoice from './CatchUpChoice.svelte';
 	import { app } from '#lib/state.svelte.js';
 	import { t, tb, i18n, LANGS, type Lang } from '#lib/i18n.svelte.js';
 	import { toast } from 'svelte-sonner';
@@ -180,6 +181,18 @@
 					{t("Encrypted with your family key: the server only passes it on and can't read it. History fills in whenever two devices are open at the same time.")}
 				</p>
 			{/if}
+		</section>
+	{/if}
+
+	{#if p?.kind === 'mqtt' && app.canGroup && catchUpHours()}
+		<section class="grid gap-3">
+			<h4 class="font-semibold">{t('Positions sent while nobody has Lykta open')}</h4>
+			<CatchUpChoice on={app.catchUpOn} onChange={(on) => on !== app.catchUpOn && app.setCatchUp(on)} />
+			<p class="text-muted-foreground text-xs">
+				{t('It applies to the whole family.')}
+				{app.catchUpOn && app.catchUpLast ? t('Last fetched {n} positions, {ago}.', { n: app.catchUpLast.n, ago: ago(app.catchUpLast.at, app.now) }) : ''}
+				{app.noGateway ? t('It only covers what your own gateway hears, not what comes through a group.') : ''}
+			</p>
 		</section>
 	{/if}
 

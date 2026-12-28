@@ -5,6 +5,7 @@ import { recordFirmware } from './firmware.svelte.js';
 import { Tracker } from './mesh/tracker.js';
 import { Sync } from './mesh/sync.js';
 import { GroupConn, gatewaySealer, gatewaySettings, memberId, parseGatewayStatus, parseGroupLink, readGroupPacket } from './mesh/group.js';
+import { CatchUp } from './mesh/catchup.js';
 import { MqttConn, BleConn, SerialConn, HttpConn, DemoConn } from './mesh/connections.js';
 import * as M from './mesh/protocol.js';
 import { t } from './i18n.svelte.js';
@@ -82,6 +83,16 @@ class AppState {
 	syncEnabled = $state(typeof localStorage === 'undefined' || localStorage.getItem('lykta:sync') !== 'off');
 	syncStatus = $state<{ peers: number; lastSync: number | null; received: { positions: number; events: number } } | null>(null);
 	sync: any = null;
+	/** Catch-up (mesh/catchup.js): the server keeps the family's encrypted packets in memory for a while. The family's choice. */
+	private catchUp: any = null;
+	catchUpOn = $state(false);
+	/** When this device last fetched something it had missed, and how many positions. */
+	catchUpLast = $state<{ at: number; n: number } | null>(null);
+	/** Goes up when history was added other than by live packets, so trails are drawn again. */
+	historyRev = $state(0);
+	setCatchUp(on: boolean) {
+		this.catchUp?.set(on);
+	}
 
 	tracker: any = null;
 	conn: any = null;
@@ -425,7 +436,23 @@ class AppState {
 			const c = conn as any;
 			if (e.detail.status === 'connected' && c.metadata && c.myNum) recordFirmware(M.nodeId(c.myNum), c.metadata.firmware, c.metadata.hw);
 		});
-		conn.addEventListener('packet', (e: any) => tr.onPacket(e.detail));
+		conn.addEventListener('packet', (e: any) => {
+			if (!this.catchUp?.hold(e.detail)) tr.onPacket(e.detail);
+		});
+		tr.addEventListener('synced', () => this.historyRev++);
+		// Only with a private key: with a public one, whoever keeps the packets could read them.
+		if (p.kind === 'mqtt' && p.channels.some((c: any) => c.key && !c.isDefaultKey && M.b64decode(c.key).length >= 16)) {
+			const cu = new CatchUp({ conn, tracker: tr, channels: p.channels });
+			const show = () => {
+				this.catchUpOn = cu.on;
+				this.catchUpLast = cu.last;
+				this.refresh();
+			};
+			cu.addEventListener('change', show);
+			this.catchUp = cu;
+			show();
+			cu.start();
+		}
 		conn.addEventListener('warning', (e: any) => {
 			this.warning = e.detail;
 			toast.warning(t(e.detail), { duration: 15000 });
@@ -492,6 +519,10 @@ class AppState {
 
 	async disconnect(forget: boolean) {
 		this.stopSync();
+		this.catchUp?.stop();
+		this.catchUp = null;
+		this.catchUpOn = false;
+		this.catchUpLast = null;
 		this.stopGroup();
 		this.gatewayFw = null;
 		this.timers.forEach(clearInterval);

@@ -319,6 +319,7 @@
 	$effect(() => {
 		app.trail;
 		app.view;
+		app.historyRev;
 		if (app.simple) app.routeId;
 		app.tracked.map((n) => n.id + n.color).join();
 		loadTrails();

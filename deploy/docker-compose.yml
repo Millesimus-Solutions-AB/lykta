@@ -84,8 +84,12 @@ services:
       GATEWAY_TLS: ${GATEWAY_TLS:-true}
       DOMAIN: ${DOMAIN}
       BROKERS: ${BROKERS:-}
+      # Families can choose to have packets kept for this long, in memory only (registrar/catchup.mjs). 0: not offered.
+      CATCH_UP_HOURS: ${CATCH_UP_HOURS:-48}
     read_only: true
     cap_drop: [ALL]
-    mem_limit: 256m # holds the gateway firmware, about 30 MB
+    mem_limit: 256m # holds the gateway firmware, about 30 MB, and catch-up, at most 64 MB
+    memswap_limit: 256m # the same as mem_limit: this memory may never be moved to disk
+    ulimits: { core: 0 } # nor saved if it crashes
     depends_on:
       mosquitto: { condition: service_started }

@@ -1,6 +1,8 @@
 <script lang="ts">
 	/* Add a tracker, gateway or parent's radio to an existing family (from Settings). */
 	import { app } from '#lib/state.svelte.js';
+	import ProfileChoice from '#lib/components/ProfileChoice.svelte';
+	import type { ProfileId } from '#lib/profiles.js';
 	import { t } from '#lib/i18n.svelte.js';
 	import * as M from '#lib/mesh/protocol.js';
 	import { guessRegion, REGION_LABELS, GATEWAY_MQTT, serverInfo } from '#lib/setup.svelte.js';
@@ -21,7 +23,7 @@
 	let kind = $state<'tracker' | 'gateway' | 'radio'>('tracker');
 	let name = $state('');
 	let what = $state<Kind>('person');
-	let profile = $state<'battery' | 'longlife' | 'twoway'>('battery');
+	let profile = $state<ProfileId>('battery');
 	let ssid = $state('');
 	let wifiPass = $state('');
 	let manual = $state(false);
@@ -114,12 +116,10 @@
 					</div>
 				{/if}
 				{#if kind === 'tracker'}
-					<fieldset class="grid gap-1 text-sm">
-						<legend class="mb-1 font-medium">{t('Battery and updates')}</legend>
-						<label class="flex items-center gap-2"><input type="radio" bind:group={profile} value="battery" class="size-4" />{t('Battery saver: about every minute, a day or two per charge')}</label>
-						<label class="flex items-center gap-2"><input type="radio" bind:group={profile} value="longlife" class="size-4" />{t('Long life: about every 5 minutes, several days per charge')}</label>
-						<label class="flex items-center gap-2"><input type="radio" bind:group={profile} value="twoway" class="size-4" />{t('Responsive (updates more often); uses more battery')}</label>
-					</fieldset>
+					<div class="grid gap-2 text-sm">
+						<div class="font-medium">{t('Battery and updates')}</div>
+						<ProfileChoice bind:value={profile} kind={what} />
+					</div>
 				{/if}
 				{#if kind === 'gateway'}
 					<div class="grid grid-cols-2 gap-3">

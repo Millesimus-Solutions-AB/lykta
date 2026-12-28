@@ -2,6 +2,7 @@
 /* Lykta tracking logic: nodes, zones, trips, ETA, alerts. All data stays in this browser.
  * Positions and events live in IndexedDB; nodes, zones and settings in localStorage. */
 import { parseGroupLink } from "./group.js";
+import { HEARTBEAT_S, everySecs, longestGap } from "./radio.js";
 import { deriveTrips, usualDestination, usualTrip, progressAlong } from "./trips.js";
 
 const EARTH_R = 6371008.8;
@@ -75,6 +76,11 @@ const reqP = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result
  * search: { since, prev } while the family is searching for it (prev: the profile to go back to afterwards).
  * Which radios are trusted is NOT a node setting: see trustedRadios(). */
 const NODE_SETTINGS = ["alias", "color", "tracked", "kind", "guard", "profile", "admin_keys", "public_key", "search"];
+
+/** Three heartbeats missed in a row, and a little (s). */
+export const SILENT_S = 3 * HEARTBEAT_S + 600;
+/** How long without a position before a tracker counts as silent (s): two in a row missed, if they come rarely. */
+export const staleAfter = (profile, staleMinutes = 15) => Math.max(staleMinutes * 60, everySecs(profile) * 2.2);
 
 class Tracker extends EventTarget {
   constructor(profile, opts = {}) {
@@ -506,7 +512,8 @@ class Tracker extends EventTarget {
       this.event(n.id, "message", "{name}: {text}", { name: this.name(n), text: d.text }, { alert: !!n.tracked, t, quiet });
     }
 
-    if (n.stale && (pkt.type === "position" || n.zone != null)) {
+    const slow = everySecs(n.profile) && n.pos_time && t - n.pos_time < staleAfter(n.profile);
+    if (n.stale && (pkt.type === "position" || n.zone != null || slow)) {
       n.stale = false;
       this.event(n.id, "online", "{name}'s tracker is reporting again", { name: this.name(n) }, { t, quiet });
     }
@@ -539,7 +546,9 @@ class Tracker extends EventTarget {
       snr: pkt.snr ?? null, rssi: pkt.rssi ?? null, hops: pkt.hops ?? null, battery: n.battery ?? null };
     this.db.transaction("positions", "readwrite").objectStore("positions").add(p);
     this._remember(n.id, p);
-    Object.assign(n, { lat, lon, alt: p.alt, sats: p.sats, precision_bits: d.precision_bits, pos_time: t, speed, heading });
+    Object.assign(n, { lat, lon, alt: p.alt, sats: p.sats, precision_bits: d.precision_bits, pos_time: t, speed, heading,
+      // Set only when the GPS found the position well before it was sent (trackers with a long time between positions).
+      fix_time: d.fix_time && t - d.fix_time > 600 && t - d.fix_time < 7 * 86400 ? d.fix_time : null });
     this.zoneUpdate(n, lat, lon, t, quiet);
     this.guardCheck(n, lat, lon, t, quiet);
     return p;
@@ -767,7 +776,7 @@ class Tracker extends EventTarget {
     const quiet = now - lastRx;
     // Trackers report at least every 10 min, so 20 min of silence from two or more that were reporting is telling.
     // With fewer, wait for the gateway's own hourly report to be missed too.
-    const reporting = [...this.nodes.values()].filter((n) => n.tracked && n.last_heard && lastRx - n.last_heard < 15 * 60).length;
+    const reporting = [...this.nodes.values()].filter((n) => n.tracked && n.last_heard && longestGap(n.profile) <= 600 && lastRx - n.last_heard < 15 * 60).length;
     if (quiet < (reporting >= 2 ? 20 * 60 : 65 * 60)) return;
     this.gatewayDown = { since: lastRx };
     this.event(gw.id, "gateway", "Nothing heard from any radio for {mins} min. The home gateway may be switched off or without internet.",
@@ -776,18 +785,22 @@ class Tracker extends EventTarget {
 
   // ---- watchdog (call periodically)
   check({ listeningSince = null } = {}) {
-    const now = Date.now() / 1000, staleS = this.opts.staleMinutes * 60;
+    const now = Date.now() / 1000;
     this.chargeReminders(now);
     this.watchGateway(now, listeningSince);
     for (const n of this.nodes.values()) {
       if (!n.tracked || n.stale || this.gatewayDown) continue;
+      const staleS = staleAfter(n.profile, this.opts.staleMinutes);
       const silentPos = n.zone == null && n.pos_time && now - n.pos_time > staleS;
-      const silentAll = n.last_heard && now - n.last_heard > 3 * staleS;
+      // With a long time between positions, the heartbeats tell whether the radio is alive.
+      const silentAll = n.last_heard && now - n.last_heard > (everySecs(n.profile) ? SILENT_S : 3 * staleS);
       if (silentPos || silentAll) {
         n.stale = true;
-        const mins = Math.round((now - (n.pos_time || n.last_heard)) / 60);
-        const z = this.zones.find((x) => x.id === n.zone);
-        this.event(n.id, "stale", z ? "No position from {name} for {mins} min (last seen at {place})" : "No position from {name} for {mins} min (last seen outside known places)", { name: this.name(n), mins, place: z?.name ?? null });
+        const z = this.zones.find((x) => x.id === n.zone), name = this.name(n), place = z?.name ?? null;
+        const since = now - (n.pos_time || n.last_heard), mins = Math.round(since / 60);
+        if (silentAll && everySecs(n.profile)) this.event(n.id, "stale", "Nothing heard from {name}'s tracker for {dur}", { name, dur_s: Math.round(now - n.last_heard) });
+        else if (mins >= 120) this.event(n.id, "stale", z ? "No position from {name} for {dur} (last seen at {place})" : "No position from {name} for {dur} (last seen outside known places)", { name, dur_s: Math.round(since), place });
+        else this.event(n.id, "stale", z ? "No position from {name} for {mins} min (last seen at {place})" : "No position from {name} for {mins} min (last seen outside known places)", { name, mins, place });
         this.emit("node", { node: this.view(n) });
       }
     }

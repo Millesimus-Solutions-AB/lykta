@@ -30,7 +30,8 @@ export class Dynsec {
     });
     this.client.on('close', () => { if (this.connected) this.lastConnected = Date.now(); this.connected = false; });
     this.client.on('error', (e) => console.error('mqtt:', e.message));
-    this.client.on('message', (_t, buf) => {
+    this.client.on('message', (topic, buf) => {
+      if (topic !== `${CONTROL}/response`) return; // see catchup.mjs
       let msg; try { msg = JSON.parse(buf.toString()); } catch { return; }
       for (const r of msg.responses || []) {
         const p = this.pending.get(r.correlationData);

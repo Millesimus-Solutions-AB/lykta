@@ -10,7 +10,7 @@ import { DEFAULT_BROKER, TOPIC_PREFIX, setupLink, type GroupLink } from './state
 export const GATEWAY_MQTT =
 	(import.meta.env.PUBLIC_GATEWAY_MQTT as string) || (typeof location === 'undefined' ? '' : `${location.hostname}:8883`);
 
-export type ServerInfo = { site?: string | null; groups?: boolean; registration: boolean; topicPrefix: string; gateway: { address: string; tls: boolean } | null };
+export type ServerInfo = { site?: string | null; groups?: boolean; catchUp?: { hours: number } | null; registration: boolean; topicPrefix: string; gateway: { address: string; tls: boolean } | null };
 let infoPromise: Promise<ServerInfo | null> | null = null;
 /** What the hosting server offers (null when the app is served without the Lykta server, e.g. in development). */
 export function serverInfo(): Promise<ServerInfo | null> {
@@ -63,6 +63,8 @@ export type FamilyDraft = {
 	noGateway?: boolean;
 	/** The group to join when the map opens (only without a gateway of their own). */
 	group?: GroupLink | null;
+	/** Chose to let the server keep encrypted packets for a while (mesh/catchup.js). Off unless chosen. */
+	catchUp?: boolean;
 	/** Where the gateway stands (fixed position), if set during setup. */
 	gatewayAt?: { lat: number; lon: number } | null;
 	step: number;
