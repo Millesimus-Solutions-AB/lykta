@@ -19,6 +19,6 @@ if ! ssh "$HOST" "test -f '$DIR/deploy/broker/.env'"; then
   printf 'DOMAIN=%s\nACME_EMAIL=%s\nADMIN_PASSWORD=%s\n' "$NAME" "$EMAIL" "$PASS" |
     ssh "$HOST" "umask 077 && cat > '$DIR/deploy/broker/.env'"
 fi
-ssh "$HOST" "cd '$DIR/deploy/broker' && docker compose up -d --remove-orphans && docker compose ps"
+ssh "$HOST" "cd '$DIR/deploy/broker' && docker compose up -d --build --remove-orphans && docker compose ps"
 echo
 echo "Next: add $NAME to BROKERS in the main server's deploy/.env, then run scripts/deploy.sh for the main server."

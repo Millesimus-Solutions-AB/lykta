@@ -7,6 +7,7 @@ import path from 'node:path';
 
 const { LYKTA_APP: APP = '/app', LYKTA_DATA: DATA = '/data', LYKTA_RUN: RUN = '/run/lykta', SUPERVISOR_TOKEN } = process.env;
 const PLUGIN = process.env.LYKTA_DYNSEC || '/usr/lib/mosquitto_dynamic_security.so';
+const OWN_NAMES = process.env.LYKTA_OWN_NAMES || '/usr/lib/lykta_own_names.so';
 const SUPERVISOR = process.env.LYKTA_SUPERVISOR || 'http://supervisor';
 const root = process.getuid() === 0;
 const options = JSON.parse(fs.readFileSync(path.join(DATA, 'options.json'), 'utf8'));
@@ -52,7 +53,8 @@ if (!fs.existsSync(accounts) || !fs.statSync(accounts).size) {
 }
 if (root) execFileSync('chown', ['-R', 'mosquitto:mosquitto', store]);
 const conf = fs.readFileSync(path.join(APP, 'mosquitto.conf'), 'utf8')
-  .replace(/^plugin .*$/m, `plugin ${PLUGIN}`)
+  .replace(/^plugin .*dynamic_security.*$/m, `plugin ${PLUGIN}`)
+  .replace(/^plugin .*own_names.*$/m, `plugin ${OWN_NAMES}`)
   .replace(/^plugin_opt_config_file .*$/m, `plugin_opt_config_file ${accounts}`)
   .replace(/^include_dir .*$/m, `
 listener 1884 127.0.0.1

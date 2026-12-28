@@ -21,6 +21,7 @@ check "sidebar port refuses everyone but Home Assistant" "$(code localhost:18099
 check "own address shows the page" "$(code localhost:18091/)" 200
 check "no sign-ups on the own address" "$(sign_up localhost:18091/api/families)" 403
 check "a faked mark doesn't help" "$(sign_up -H 'X-Lykta-Home: 1' localhost:18091/api/families)" 403
+check "a wrong address leads to the page" "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' localhost:18091/a/b)" "302 http://localhost:18091/"
 docker rm -f lykta-test >/dev/null
 
 start -e LYKTA_INGRESS_FROM=0.0.0.0/0 # as if we were Home Assistant, with the same data as before
@@ -31,6 +32,13 @@ field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" <<<"$FAMILY"; }
 login() { local c=0; docker exec lykta-test mosquitto_sub -W 2 -u "$(field username)" -P "$1" -t "$(field topic)/#" >/dev/null 2>&1 || c=$?; echo $c; }
 check "a new family can log in" "$(login "$(field password)")" 27
 check "a wrong password can't" "$([ "$(login wrong)" = 27 ] && echo in || echo refused)" refused
+# Another account with the gateway's device name must not take over its connection (deploy/mosquitto/own_names.c).
+# mosquitto_sub logs in again when it is disconnected, so count its logins.
+listen() { docker exec lykta-test mosquitto_sub -d -W "$1" -i '!a1b2c3d4' -u "$(field username)" -P "$(field password)" -t "$(field topic)/#" 2>&1 || true; }
+listen 6 >"$DATA/first" & sleep 2
+(FAMILY=$(curl -s -X POST -H 'content-type: application/json' -d '{}' localhost:18099/api/families); listen 2 >/dev/null)
+wait $!
+check "nobody else can disconnect a gateway" "$(grep -c 'received CONNACK' "$DATA/first")" 1
 docker restart -t 5 lykta-test >/dev/null
 for _ in $(seq 30); do curl -fs -o /dev/null localhost:18091/api/healthz && break; sleep 1; done
 check "the family is still there after a restart" "$(login "$(field password)")" 27

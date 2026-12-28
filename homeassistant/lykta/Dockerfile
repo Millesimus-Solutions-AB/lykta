@@ -8,19 +8,23 @@ COPY . .
 RUN npm run build && cd deploy/registrar && npm install --omit=dev --no-audit --no-fund
 
 # Memory that is never written to disk (see the file), for the machine it will run on.
-FROM node:22-alpine AS locked
+FROM node:22-alpine AS compiled
 RUN apk add --no-cache gcc musl-dev
 COPY deploy/registrar/locked.c ./
 RUN gcc -O2 -Wall -Werror -shared -fPIC -I/usr/local/include/node locked.c -o /locked.node
+# Mosquitto's add-on that keeps families from disconnecting each other's gateways (see the file).
+COPY deploy/mosquitto/own_names.c ./
+RUN gcc -O2 -Wall -Wextra -Werror -shared -fPIC own_names.c -o /lykta_own_names.so
 
 FROM caddy:2-alpine AS caddy
 
 FROM eclipse-mosquitto:2
-RUN apk add --no-cache nodejs
+RUN grep -q mosquitto_set_clientid /usr/sbin/mosquitto && apk add --no-cache nodejs
 COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 COPY --from=build /app/build /srv
 COPY --from=build /app/deploy/registrar /app/registrar
-COPY --from=locked /locked.node /app/registrar/
+COPY --from=compiled /locked.node /app/registrar/
+COPY --from=compiled /lykta_own_names.so /usr/lib/
 COPY deploy/mosquitto/mosquitto.conf /app/mosquitto.conf
 COPY homeassistant/lykta/Caddyfile homeassistant/lykta/start.mjs /app/
 ARG BUILD_VERSION=dev

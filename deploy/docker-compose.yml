@@ -45,7 +45,8 @@ services:
 
   mosquitto:
     <<: *defaults
-    image: eclipse-mosquitto:2
+    build: ./mosquitto
+    image: lykta-mosquitto:latest
     entrypoint: ["/bin/sh", "/entrypoint.sh"]
     environment:
       DOMAIN: ${DOMAIN}

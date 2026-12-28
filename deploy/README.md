@@ -21,7 +21,8 @@ gateways ─8883─▶ Mosquitto (MQTT over TLS, same certificate)  ·  1883 pla
   by device sync (a few hundred bytes of ciphertext). Families can also choose [catch-up](#catch-up-memory-only).
   No access logs, no connection logs.
 - **Families are isolated.** Each account may only publish and subscribe below its own topic. Wildcards such as
-  `msh/fam/#` are refused, so a family can't even see when another family's radios are active.
+  `msh/fam/#` are refused, so a family can't even see when another family's radios are active. Nor can it disconnect
+  another family's gateway by using the same device name (`mosquitto/own_names.c`).
 - **HTTPS everywhere**, HSTS, a strict content security policy (scripts only from the site itself, with hashes), no
   referrer, no framing. Gateways connect over TLS (8883) by default.
 - **Abuse limits:** new families are rate limited (5 per IP per hour, 200 per day), packets are capped at 16 KB,
@@ -184,5 +185,5 @@ server spread new families over them. It is a fixed set you choose, not automati
 
 Each new family goes to the reachable broker with the fewest families; the setup guide then writes that broker into
 the home gateway and the setup links. Existing families stay where they are. `scripts/family.sh list` shows families
-per broker, `add --broker <id>` places one by hand, and `/api/healthz` reports each broker. Back up
+per broker, `add --broker <id>` places one by hand, and `/api/healthz` says whether each broker is up. Back up
 `deploy/broker/.env` and `deploy/broker/data/mosquitto/dynamic-security.json` on each broker machine too.

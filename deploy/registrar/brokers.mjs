@@ -46,6 +46,9 @@ export class Brokers {
         b.catchUp?.only(slugs, asked);
       } catch { /* unreachable: keep the last count */ }
     }));
+    // Not counted yet: no new families can be placed there, so try again soon. (Happens the first time catch-up starts:
+    // the broker disconnects a login whose permissions change.)
+    if (!this.closed && this.list.some((b) => b.families == null)) setTimeout(() => this.refresh(), 3000).unref?.();
   }
   /** Reachable broker with the fewest families. */
   pick() {
@@ -53,8 +56,9 @@ export class Brokers {
     if (!up.length) throw new Error('No broker reachable');
     return up.reduce((a, b) => (b.families < a.families ? b : a));
   }
+  /** For /api/healthz, which anyone can read: not how many families there are. */
   status() {
-    return Object.fromEntries(this.list.map((b) => [b.id, { up: b.ds.connected, families: b.families }]));
+    return Object.fromEntries(this.list.map((b) => [b.id, { up: b.ds.connected }]));
   }
   /** The broker a family's or group's account is on (for the admin script). */
   async find(slug) {
@@ -62,5 +66,5 @@ export class Brokers {
     for (const b of this.list) if ((await list(b.ds).catch(() => [])).includes(slug)) return b;
     return null;
   }
-  close() { clearInterval(this.timer); for (const b of this.list) { b.catchUp?.close(); b.ds.close(); } }
+  close() { this.closed = true; clearInterval(this.timer); for (const b of this.list) { b.catchUp?.close(); b.ds.close(); } }
 }

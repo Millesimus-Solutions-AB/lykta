@@ -16,7 +16,11 @@ const cfg = {
 
 const brokers = new Brokers(undefined, { catchUp: true });
 const ds = brokers.main.ds; // the main server's broker: health and restarts follow it
-for (const b of brokers.list) upgradeFamilies(b.ds).catch((e) => console.error(`upgrading families on ${b.id}:`, e.message));
+const upgrade = (b, tries = 3) => upgradeFamilies(b.ds).catch((e) => {
+  if (tries > 1) return void setTimeout(() => upgrade(b, tries - 1), 3000);
+  console.error(`upgrading families on ${b.id}:`, e.message);
+});
+for (const b of brokers.list) void upgrade(b);
 
 // ---- rate limiting (in memory only; nothing about visitors is written anywhere)
 const hits = new Map();

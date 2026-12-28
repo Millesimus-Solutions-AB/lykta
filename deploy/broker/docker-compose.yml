@@ -1,6 +1,6 @@
 # Extra Lykta broker, for larger installations. Runs on its own machine with its own host name
 # (e.g. b.track.example.org); the main server's registrar places new families here when it is the least busy.
-# Run from this folder:  docker compose up -d     (scripts/deploy-broker.sh does it for you)
+# Run from this folder:  docker compose up -d --build     (scripts/deploy-broker.sh does it for you)
 name: lykta-broker
 
 x-defaults: &defaults
@@ -40,7 +40,8 @@ services:
   # so ADMIN_PASSWORD must be the same as in the main server's deploy/.env.
   mosquitto:
     <<: *defaults
-    image: eclipse-mosquitto:2
+    build: ../mosquitto
+    image: lykta-mosquitto:latest
     entrypoint: ["/bin/sh", "/entrypoint.sh"]
     environment:
       DOMAIN: ${DOMAIN}
