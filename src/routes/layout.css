@@ -117,17 +117,17 @@
 	color: white;
 	font: 700 12px/1 var(--font-sans);
 }
+/* The way it is going: a point on the marker's edge, sticking out from behind the dot. */
 .lykta-arrow {
 	position: absolute;
-	left: 50%;
-	top: -11px;
-	width: 0;
-	height: 0;
-	margin-left: -6px;
-	border-left: 6px solid transparent;
-	border-right: 6px solid transparent;
-	border-bottom: 9px solid var(--c);
-	transform-origin: 6px 30px;
+	inset: -13px;
+	filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.35));
+}
+.lykta-arrow path {
+	fill: var(--c);
+	stroke: white;
+	stroke-width: 3;
+	stroke-linejoin: round;
 }
 .lykta-pulse {
 	position: absolute;
@@ -146,7 +146,12 @@
 		box-shadow: 0 0 0 8px rgb(229 72 77 / 0.45);
 	}
 }
-/* Under a tracker that has gone quiet: how old its position is. */
+/* A tracker that has gone quiet: the ring is dimmed too, so it stands back behind the others. */
+.lykta-quiet:not(.lykta-alarm) .lykta-dot {
+	border-color: #d4d4d8;
+	box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+}
+/* Under it: how old its position is. */
 .lykta-ago {
 	position: absolute;
 	top: calc(100% + 3px);

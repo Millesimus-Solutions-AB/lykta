@@ -7,7 +7,7 @@
  *   DemoConn   - simulated family, real encryption, no radio needed */
 import * as M from "./protocol.js";
 import mqtt from "mqtt";
-import { haversine as H } from "./tracker.js";
+import { haversine as H, bearing } from "./tracker.js";
 import { TRACKER_PROFILES } from "./radio.js";
 
 class Conn extends EventTarget {
@@ -293,15 +293,17 @@ function along(r, frac) {
   return r[r.length - 1];
 }
 const gauss = () => Math.sqrt(-2 * Math.log(Math.random() || 1e-9)) * Math.cos(2 * Math.PI * Math.random());
-// GPS error between houses: an offset per tracker that wanders (about 6 m), and now and then a fix that is well off
-// because the signal bounced on a wall. Only while moving: indoors and parked the demo just wanders.
+// GPS error: an offset per tracker that wanders a few metres, now and then with a small jump. Never more than 10 m.
 const drift = new Map();
-const jitter = ([lat, lon], key = 0, moving = false) => {
+const jitter = ([lat, lon], key = 0) => {
   const d = drift.get(key) || [0, 0];
-  d[0] = 0.7 * d[0] + 4 * gauss(); d[1] = 0.7 * d[1] + 4 * gauss();
+  d[0] = 0.7 * d[0] + 1.4 * gauss(); d[1] = 0.7 * d[1] + 1.4 * gauss();
   drift.set(key, d);
-  const far = moving && Math.random() < 0.08 ? 15 + Math.random() * 20 : 0, a = Math.random() * 2 * Math.PI;
-  return [lat + (d[0] + far * Math.sin(a)) / 111320, lon + (d[1] + far * Math.cos(a)) / (111320 * Math.cos(lat * Math.PI / 180))];
+  const jump = Math.random() < 0.15 ? 5 + Math.random() * 3 : 0, a = Math.random() * 2 * Math.PI;
+  let n = d[0] + jump * Math.sin(a), e = d[1] + jump * Math.cos(a);
+  const f = Math.min(1, 10 / Math.hypot(n, e));
+  n *= f; e *= f;
+  return [lat + n / 111320, lon + e / (111320 * Math.cos(lat * Math.PI / 180))];
 };
 /** Packets that get lost for no visible reason: another radio sending at the same time, or someone in the way. */
 const LOSS = 0.1;
@@ -340,12 +342,12 @@ class DemoConn extends Conn {
     return pkt;
   }
   /** null when nobody heard it: too weak, or lost on the way. sure: always gets through. */
-  pos(num, ll, t, { moving = false, sure = false } = {}) {
+  pos(num, ll, t, { speed, heading, sure = false } = {}) {
     const gw = num === DEMO.base.num;
-    const [lat, lon] = gw ? ll : jitter(ll, num, moving);
+    const [lat, lon] = gw ? ll : jitter(ll, num);
     const link = gw ? null : demoLink([lat, lon]);
     if (link && !sure && (link.snr < SNR_LIMIT || Math.random() < LOSS)) return null;
-    return this.packet(num, 3, M.payloads.position({ lat, lon, alt: 22 + Math.random() * 6, time: Math.floor(t), sats: 7 + Math.floor(Math.random() * 6) }), t, undefined, link);
+    return this.packet(num, 3, M.payloads.position({ lat, lon, alt: 22 + Math.random() * 6, time: Math.floor(t), speed, heading, sats: 7 + Math.floor(Math.random() * 6) }), t, undefined, link);
   }
   tel(num, b, t) { return this.packet(num, 67, M.payloads.telemetry({ time: Math.floor(t), battery: Math.round(b), voltage: 3.3 + b / 100 * 0.9, ch_util: 4 + Math.random() * 10, air_util: 0.5 + Math.random() * 2, uptime: 99000 }), t); }
   info(n, t) { return this.packet(n.num, 4, M.payloads.nodeinfo({ id: M.nodeId(n.num), long_name: n.long, short_name: n.short, hw: 43 }), t); }
@@ -395,7 +397,7 @@ class DemoConn extends Conn {
           const t0 = day + startH * 3600, dur = routeLen(k.route) / (k.speed * (0.85 + Math.random() * 0.25));
           for (let dt = -120; dt < dur + 240; dt += TRACKER_PROFILES[k.profile].minIntervalSecs) {
             const f = Math.min(1, Math.max(0, dt / dur));
-            const p = await this.pos(k.num, along(k.route, fwd ? f : 1 - f), t0 + dt, { moving: f > 0 && f < 1 });
+            const p = await this.pos(k.num, along(k.route, fwd ? f : 1 - f), t0 + dt);
             if (p) tr.onPacket(p, { quiet: true });
           }
           battery -= 9;
@@ -412,12 +414,12 @@ class DemoConn extends Conn {
     const cfg = TRACKER_PROFILES[k.profile], L = routeLen(k.route), stay = k.stay ?? [150, 180];
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     let battery = 86, lastTel = Date.now(), sentAt = Date.now(), sentLl = k.route[0], first = true;
-    const tick = async (ll, moving, quiet) => {
+    const tick = async (ll, motion, quiet) => {
       const now = Date.now(), since = (now - sentAt) / 1000;
       (this.lastAt ??= new Map()).set(k.num, { ll, quiet });
       if (since >= cfg.intervalSecs || (since >= cfg.minIntervalSecs && H(sentLl[0], sentLl[1], ll[0], ll[1]) >= cfg.minDistance)) {
         sentAt = now; sentLl = ll;                       // the tracker doesn't know whether anyone heard it
-        if (!quiet) this.emitIf(await this.pos(k.num, ll, now / 1000, { moving }));
+        if (!quiet) this.emitIf(await this.pos(k.num, ll, now / 1000, motion));
       }
       if (now - lastTel > 15 * 60000) {
         lastTel = now;
@@ -430,7 +432,7 @@ class DemoConn extends Conn {
     while (!this.stopped) {
       const there = k.route[k.route.length - 1], back = [...k.route].reverse();
       for (const [route, from, secs] of [[k.route, k.route[0], first ? 20 : stay[0]], [back, there, stay[1]]]) {
-        for (const end = Date.now() + secs * 1000; Date.now() < end && !this.stopped;) await tick(from, false, false);
+        for (const end = Date.now() + secs * 1000; Date.now() < end && !this.stopped;) await tick(from, { speed: 0 }, false);
         if (!L) continue;
         const dur = L / (k.speed * this.speedup) * 1000, start = Date.now();
         const hush = (first && k.quietFirst) || Math.random() < 0.5 ? (0.15 + Math.random() * 0.25) * dur : Infinity;
@@ -438,7 +440,9 @@ class DemoConn extends Conn {
         first = false;
         for (let at = 0; at < dur && !this.stopped; at = Date.now() - start) {
           battery = Math.max(8, battery - 0.016);
-          await tick(along(route, at / dur), true, at >= hush && at < hushEnd);
+          const a = along(route, Math.max(0, at / dur - 5 / L)), b = along(route, Math.min(1, at / dur + 5 / L));
+          const heading = (bearing(...a, ...b) + 5 * gauss() + 360) % 360;
+          await tick(along(route, at / dur), { speed: k.speed * this.speedup * (0.95 + Math.random() * 0.15), heading }, at >= hush && at < hushEnd);
         }
       }
     }

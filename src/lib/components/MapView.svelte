@@ -52,9 +52,9 @@
 	function trackedIcon(n: any) {
 		const age = app.now - (n.pos_time || 0), fresh = freshness(n, app.now);
 		const moving = (n.speed ?? 0) > 0.5 && fresh === 'fresh';
-		const html = `<div class="lykta-marker ${n.guard_alarm ? 'lykta-alarm' : ''}" style="--c:${n.color};width:38px;height:38px">
+		const html = `<div class="lykta-marker ${fresh === 'fresh' ? '' : 'lykta-quiet'} ${n.guard_alarm ? 'lykta-alarm' : ''}" style="--c:${n.color};width:38px;height:38px">
 			${age < 45 && fresh === 'fresh' ? '<div class="lykta-pulse"></div>' : ''}
-			${moving && n.heading != null ? `<div class="lykta-arrow" style="transform:rotate(${Math.round(n.heading)}deg)"></div>` : ''}
+			${moving && n.heading != null ? `<div class="lykta-arrow" style="transform:rotate(${Math.round(n.heading)}deg)"><svg viewBox="0 0 64 64"><path d="M32 3 42 19H22Z"/></svg></div>` : ''}
 			<div class="lykta-dot" style="background:${shownColor(n, fresh)}">${badge(n)}</div>
 			${fresh === 'fresh' ? '' : `<div class="lykta-ago">${esc(ago(n.pos_time, app.now))}</div>`}</div>`;
 		return L.divIcon({ html, className: '', iconSize: [38, 38], iconAnchor: [19, 19] });

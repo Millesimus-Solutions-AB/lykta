@@ -72,9 +72,9 @@ export function freshness(n: any, now: number, staleMin = 15) {
 	return n.zone != null || age < staleMin * 60 ? 'aging' : 'stale';
 }
 
-/** A tracker's colour on the map and its card: greyish when quiet, grey when nothing has been heard for a long time. */
+/** A tracker's colour on the map and its card: grey with a hint of its colour when quiet, darker grey when nothing has been heard for a long time. */
 export const shownColor = (n: any, fresh: string) =>
-	!n.pos_time || fresh === 'fresh' ? n.color : fresh === 'aging' ? `color-mix(in srgb, ${n.color} 25%, #85858d)` : '#71717a';
+	!n.pos_time || fresh === 'fresh' ? n.color : fresh === 'aging' ? `color-mix(in srgb, ${n.color} 8%, #909096)` : '#71717a';
 
 /** For a quiet tracker: when it was last heard. The radio itself can be heard without having a GPS position. */
 export function quietText(n: any, now: number) {
