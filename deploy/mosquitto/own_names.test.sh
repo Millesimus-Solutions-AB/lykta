@@ -6,10 +6,12 @@ set -eu
 OWN=$1 DYNSEC=$2 PORT=${PORT:-18830}
 DIR=$(mktemp -d)
 trap 'kill $(cat "$DIR"/*.pid 2>/dev/null) 2>/dev/null || true; rm -rf "$DIR"' EXIT
-fail() { echo "own_names.c doesn't work with this Mosquitto: $1" >&2; cat "$DIR/log" >&2; exit 1; }
+fail() { echo "own_names.c doesn't work with this Mosquitto: $1" >&2; cat "$DIR/log" >&2; id >&2; ls -laR "$DIR" >&2; exit 1; }
 
-mosquitto_ctrl dynsec init "$DIR/accounts.json" admin testing >/dev/null
-[ "$(id -u)" != 0 ] || chown -R mosquitto "$DIR"
+# As on a server: only the accounts belong to Mosquitto's own user, and root keeps the settings.
+chmod 755 "$DIR"; mkdir -m 700 "$DIR/data"
+mosquitto_ctrl dynsec init "$DIR/data/accounts.json" admin testing >/dev/null
+[ "$(id -u)" != 0 ] || chown -R mosquitto "$DIR/data"
 cat > "$DIR/conf" <<CONF
 listener $PORT 127.0.0.1
 allow_anonymous false
@@ -17,7 +19,7 @@ log_dest stderr
 log_type all
 plugin $OWN
 plugin $DYNSEC
-plugin_opt_config_file $DIR/accounts.json
+plugin_opt_config_file $DIR/data/accounts.json
 CONF
 mosquitto -c "$DIR/conf" > "$DIR/log" 2>&1 & echo $! > "$DIR/broker.pid"
 ctrl() { mosquitto_ctrl -h 127.0.0.1 -p "$PORT" -u admin -P testing dynsec "$@" >/dev/null 2>&1; }
