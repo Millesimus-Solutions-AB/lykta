@@ -1,5 +1,6 @@
 # Lykta at home, behind a proxy that already has ports 80 and 443 (such as Home Assistant's NGINX).
 # The proxy handles HTTPS and sends DOMAIN to WEB_PORT here. The home gateway connects on 1883, inside the home only.
+# 8883 is for other families' gateways: encrypted, and only answers after `scripts/home.sh open-gateways`.
 # Used together with docker-compose.yml through COMPOSE_FILE in .env, which scripts/home.sh writes.
 services:
   web:
@@ -12,6 +13,9 @@ services:
   mosquitto:
     ports: !override
       - "1883:1883"
+      - "8883:8883"
+    volumes:
+      - ./data/gateway-cert:/own-cert:ro
 
 networks:
   default:

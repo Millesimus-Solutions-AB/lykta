@@ -76,7 +76,11 @@ gateways at home connect to port 1883. Run `sudo scripts/home.sh` without addres
 
 - **The proxy** sends the domain to `http://192.168.0.20:8091`, passes on WebSockets, and sets `X-Forwarded-For` and
   `X-Forwarded-Proto`. Without WebSockets the page opens but never connects.
-- **Don't open 1883 in the router.** At home it isn't protected by TLS.
+- **Don't open 1883 in the router.** The login isn't encrypted there.
+- **Other families' gateways** can connect after `sudo scripts/home.sh open-gateways`. Then forward port 8883 in the router
+  to this computer, and let it through its firewall if it has one. That port is encrypted. New families get it as their
+  gateway's address; gateways already set up at home keep using 1883. If your internet address changes now and then, the
+  domain has to follow it (a `CNAME` to a dynamic DNS name), or everyone's gateway loses contact.
 - **A firewall of your own** that blocks forwarding also blocks Docker: containers then can't reach the internet, and the
   build stops. Allow the bridge `lykta0` out, and only the proxy in.
 - **When your family is set up**, set `REGISTRATION=closed` in `.env` and update, so nobody else can create one.

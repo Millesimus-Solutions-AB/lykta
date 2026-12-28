@@ -3,7 +3,8 @@
 #   1884  internal: the registrar (admin account), never published
 #   9001  internal: browsers, via Caddy at wss://DOMAIN/mqtt
 #   1883  gateways, plain MQTT (packets are still end-to-end encrypted by the radios)
-#   8883  gateways, MQTT over TLS, using the certificate Caddy obtained for DOMAIN
+#   8883  gateways, MQTT over TLS, using the certificate Caddy obtained for DOMAIN, or at home behind another proxy one
+#         made by scripts/home.sh (Meshtastic encrypts the connection, but doesn't check who issued the certificate)
 # When Caddy renews the certificate, Mosquitto is restarted (Docker brings it straight back).
 set -eu
 
@@ -11,6 +12,7 @@ DATA=/mosquitto/data
 CERTS=/mosquitto/certs
 CONFD=/mosquitto/config/conf.d
 SRC="/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${DOMAIN}"
+[ -s "/own-cert/$DOMAIN.crt" ] && SRC=/own-cert
 
 mkdir -p "$DATA" "$CERTS" "$CONFD"
 
@@ -18,7 +20,8 @@ if [ ! -s "$DATA/dynamic-security.json" ]; then
 	[ -n "${ADMIN_PASSWORD:-}" ] || { echo "ADMIN_PASSWORD is not set" >&2; exit 1; }
 	mosquitto_ctrl dynsec init "$DATA/dynamic-security.json" "${ADMIN_USER:-admin}" "$ADMIN_PASSWORD"
 fi
-# Permissions before ownership: once a file belongs to mosquitto, root (without CAP_FOWNER) can't chmod it.
+# Root can't chmod what belongs to mosquitto (no CAP_FOWNER), and after the first start this folder does: take it back first.
+chown root "$DATA"
 chmod 700 "$DATA"
 chown -R mosquitto:mosquitto "$DATA"
 
