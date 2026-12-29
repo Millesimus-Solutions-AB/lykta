@@ -100,6 +100,7 @@
 				m.setZIndexOffset(n.tracked ? 1000 : 0);
 			}
 			m.lyktaIcon = iconKey;
+			m.getElement()?.setAttribute('aria-label', n.name);
 			if (n.tracked) m.unbindPopup();
 			else {
 				const html = popupHtml(n);
@@ -164,6 +165,7 @@
 					draggable: true,
 					icon: L.divIcon({ html: `<div class="lykta-zone-handle" style="background:${c}"></div>`, className: '', iconSize: [14, 14], iconAnchor: [7, 7] })
 				}).addTo(zoneLayer);
+				h.getElement()?.setAttribute('aria-label', t('Move {name}', { name: z.name }));
 				h.on('dragend', () => {
 					const ll = h.getLatLng();
 					app.tracker.updateZone(z.id, { lat: ll.lat, lon: ll.lng });

@@ -92,10 +92,24 @@
 	* {
 		@apply border-border outline-ring/50;
 	}
+	/* One column that never gets wider than its box: a long name is cut or wrapped instead of pushing the rest off the screen. */
+	.grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
 	html,
 	body {
 		@apply bg-background text-foreground h-full overscroll-none antialiased;
 	}
+}
+
+/* Buttons that look like links are one line high: a bigger area to hit with a finger. */
+button.underline {
+	position: relative;
+}
+button.underline::after {
+	content: '';
+	position: absolute;
+	inset: -8px -4px;
 }
 
 /* ---- map markers (Leaflet divIcons) */

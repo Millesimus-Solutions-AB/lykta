@@ -69,7 +69,7 @@
 			else if (!image.tested) phase = 'untested';
 			else await install();
 		} catch (e: any) {
-			await conn?.stop().catch(() => {});
+			try { await conn?.stop(); } catch { /* already gone */ }
 			conn = null;
 			phase = 'idle';
 			if (e?.name !== 'NotFoundError') error = e?.message || String(e); // NotFoundError: the picker was closed
@@ -120,7 +120,7 @@
 			} catch (e: any) {
 				if (e.final) throw e;
 			} finally {
-				await c.stop().catch(() => {});
+				try { await c.stop(); } catch { /* already gone */ }
 			}
 		}
 		throw new Error("The firmware is installed, but the radio hasn't answered yet. Unplug it, plug it in again and give it a minute.");

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { app, DEFAULT_BROKER, TOPIC_PREFIX } from '#lib/state.svelte.js';
+	import { app, savedFamilies, DEFAULT_BROKER, TOPIC_PREFIX } from '#lib/state.svelte.js';
 	import * as M from '#lib/mesh/protocol.js';
 	import { t, tb, i18n, LANGS, type Lang } from '#lib/i18n.svelte.js';
 	import Languages from '@lucide/svelte/icons/languages';
@@ -22,6 +22,7 @@
 	import Link2 from '@lucide/svelte/icons/link-2';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import House from '@lucide/svelte/icons/house';
 	import QrCode from '@lucide/svelte/icons/qr-code';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import SetupWizard from './setup/SetupWizard.svelte';
@@ -30,6 +31,7 @@
 
 	let mode = $state<'home' | 'remote' | 'direct' | 'setup'>('home');
 	const draft = loadDraft();
+	const families = savedFamilies() as any[]; // left with "Disconnect"
 	let channelText = $state('');
 	let topic = $state('');
 	let broker = $state(DEFAULT_BROKER);
@@ -134,10 +136,13 @@
 							<ChevronRight class="text-muted-foreground size-4" />
 						</button>
 					{/snippet}
+					{#each families as f (f.topic + f.broker)}
+						{@render choice(House, t('Back to {name}', { name: f.family?.name ?? f.channels?.[0]?.name ?? f.topic }), t('This family is still on this device.'), () => app.reopen(f), true)}
+					{/each}
 					{#if draft && draft.step > 0}
-						{@render choice(Sparkles, t('Continue setting up'), t('You were at step {n} of 4 for "{name}".', { n: draft.step + 1, name: draft.name }), () => (mode = 'setup'), true)}
+						{@render choice(Sparkles, t('Continue setting up'), t('You were at step {n} of 4 for "{name}".', { n: draft.step + 1, name: draft.name }), () => (mode = 'setup'), !families.length)}
 					{:else}
-						{@render choice(Sparkles, t('Set up my family'), t('Step-by-step: we configure your radios for you. About 10 minutes.'), () => (mode = 'setup'), true)}
+						{@render choice(Sparkles, t('Set up my family'), t('Step-by-step: we configure your radios for you. About 10 minutes.'), () => (mode = 'setup'), !families.length)}
 					{/if}
 					{@render choice(Link2, t('My family is already set up'), t('Use a setup link or QR code, or restore from your home gateway.'), () => (mode = 'remote'))}
 					{@render choice(Bluetooth, t('Connect to a radio nearby'), t('Bluetooth, USB or WiFi. Works without internet.'), () => (mode = 'direct'))}
@@ -231,7 +236,7 @@
 					</Button>
 					<div class="flex gap-2">
 						<Input bind:value={httpUrl} class="flex-1" aria-label={t('Radio address')} />
-						<Button variant="outline" disabled={busy} onclick={() => direct('http')}><Wifi />WiFi</Button>
+						<Button class="h-auto self-stretch" variant="outline" disabled={busy} onclick={() => direct('http')}><Wifi />WiFi</Button>
 					</div>
 				</div>
 			{/if}

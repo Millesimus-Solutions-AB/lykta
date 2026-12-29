@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { andList } from '#lib/format.js';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { app } from '#lib/state.svelte.js';
@@ -40,6 +41,7 @@
 	let { onExit }: { onExit: () => void } = $props();
 
 	let d = $state<FamilyDraft>(newDraft());
+	let page: HTMLElement | undefined = $state();
 	let showAdvanced = $state(false);
 	let manual = $state(false);
 	let trackerName = $state('');
@@ -85,7 +87,7 @@
 		d.step = step;
 		withoutGateway = false;
 		manual = false;
-		window.scrollTo({ top: 0 });
+		page?.scrollIntoView({ block: 'start' }); // the page around it scrolls, not the window
 	}
 	function renameChannel(v: string) {
 		d.name = v;
@@ -184,7 +186,11 @@
 	}
 </script>
 
-<div class="phone-page sm:from-muted/40 sm:to-background bg-background flex min-h-dvh flex-col sm:bg-gradient-to-b sm:p-4">
+{#snippet viaLykta()}
+	<button class="text-muted-foreground w-fit text-xs underline" onclick={() => (manual = false)}>{t('Let Lykta set up the radio instead')}</button>
+{/snippet}
+
+<div bind:this={page} class="phone-page sm:from-muted/40 sm:to-background bg-background flex min-h-dvh flex-col sm:bg-gradient-to-b sm:p-4">
 	<div class="mx-auto flex w-full max-w-xl flex-1 flex-col sm:gap-4">
 		<header
 			class="bg-background/95 sticky top-0 z-20 border-b px-2 pt-[env(safe-area-inset-top)] backdrop-blur sm:static sm:border-0 sm:bg-transparent sm:px-0 sm:pt-0 sm:backdrop-blur-none"
@@ -325,9 +331,10 @@
 						<ProfileChoice bind:value={profile} kind={trackerKind} />
 						{#if manual}
 							<ManualSetup {link} kind="tracker" {profile} psk={family?.psk} />
-							<Button variant="outline" onclick={() => { if (trackerName.trim()) { d.trackers = [...d.trackers, { id: '', name: trackerName.trim(), kind: trackerKind }]; trackerName = ''; addingTracker = false; } manual = false; }}>
-								{t("I've done this in the Meshtastic app")}
+							<Button variant="outline" disabled={!trackerName.trim()} onclick={() => { if (trackerName.trim()) { d.trackers = [...d.trackers, { id: '', name: trackerName.trim(), kind: trackerKind }]; trackerName = ''; addingTracker = false; } manual = false; }}>
+								{trackerName.trim() ? t("I've done this in the Meshtastic app") : t('Enter a name first')}
 							</Button>
+							{@render viaLykta()}
 						{:else}
 							<RadioSetup
 								kind="tracker"
@@ -390,6 +397,7 @@
 						{#if manual}
 							<ManualSetup {link} kind="gateway" {mqtt} psk={family?.psk} />
 							<Button variant="outline" onclick={() => { d.gatewayId = 'manual'; manual = false; }}>{t("I've done this in the Meshtastic app")}</Button>
+							{@render viaLykta()}
 						{:else}
 							<GatewayLocation bind:value={d.gatewayAt} />
 							<RadioSetup
@@ -465,7 +473,7 @@
 							{#if d.noGateway && !d.gatewayId}
 								<li>{!groupsWork() ? t('Your trackers appear once you have added a home gateway under Settings.') : d.group ? t('You join the group when the map opens. Your trackers appear when one of its gateways hears them.') : t('Join a group with other families under Settings. Your trackers appear when one of their gateways hears them.')}</li>
 							{:else}
-							<li>{t('{names} will appear as soon as the gateway hears them, usually within a few minutes. Taking a tracker outside helps the GPS.', { names: d.trackers.length ? d.trackers.map((k) => k.name).join(t(' and ')) : t('Your trackers') })}</li>
+							<li>{t('{names} will appear as soon as the gateway hears them, usually within a few minutes. Taking a tracker outside helps the GPS.', { names: d.trackers.length ? andList(d.trackers.map((k) => k.name)) : t('Your trackers') })}</li>
 							{/if}
 							<li>{@html tb('You\'ll mark places like **Home** and **School** on the map to get "left home" and "arrived" alerts.')}</li>
 							{#if d.trackers.some((k) => k.kind === 'bike' || k.kind === 'other')}

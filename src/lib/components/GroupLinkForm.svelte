@@ -21,5 +21,5 @@
 
 <form class="flex gap-2" onsubmit={open}>
 	<Input bind:value={pasted} autocomplete="off" {placeholder} aria-label={t('Group link')} />
-	<Button type="submit" variant="outline" disabled={!pasted.trim()}>{t('Join')}</Button>
+	<Button type="submit" variant="outline" class="h-auto self-stretch" disabled={!pasted.trim()}>{t('Join')}</Button>
 </form>

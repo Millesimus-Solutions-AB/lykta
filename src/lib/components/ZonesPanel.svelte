@@ -33,7 +33,11 @@
 	{#each app.zones as z (z.id)}
 		<div class="grid gap-3 rounded-lg border p-3">
 			<div class="flex gap-2">
-				<Input value={z.name} class="flex-1" aria-label={t('Name')} onchange={(e) => upd(z.id, { name: e.currentTarget.value || t('Place') })} />
+				<Input value={z.name} class="flex-1" aria-label={t('Name')} onchange={(e) => {
+					const name = e.currentTarget.value.trim() || t('Place');
+					e.currentTarget.value = name;
+					upd(z.id, { name });
+				}} />
 				<Select.Root type="single" value={z.kind} onValueChange={(v) => upd(z.id, { kind: v })}>
 					<Select.Trigger class="w-28">{t(KINDS[z.kind] ?? 'Other')}</Select.Trigger>
 					<Select.Content>
@@ -43,7 +47,7 @@
 			</div>
 			<div class="flex items-center gap-3">
 				<span class="text-muted-foreground w-16 text-xs tabular-nums">{Math.round(z.radius)} m</span>
-				<Slider type="single" min={20} max={500} step={5} value={z.radius} onValueChange={(v: number) => upd(z.id, { radius: v })} />
+				<Slider type="single" min={20} max={500} step={5} value={z.radius} onValueChange={(v: number) => upd(z.id, { radius: v })} aria-label={t('Size of {name}', { name: z.name })} />
 				<Button size="icon-sm" variant="ghost" onclick={() => app.focus(z.lat, z.lon, 16)} aria-label={t('Show on map')}><Crosshair /></Button>
 				<Button size="icon-sm" variant="ghost" onclick={() => remove(z)} aria-label={t('Delete place')}><Trash2 /></Button>
 			</div>

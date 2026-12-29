@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { catchUpHours, mustPaste } from '#lib/site.svelte.js';
 	import CatchUpChoice from './CatchUpChoice.svelte';
-	import { app } from '#lib/state.svelte.js';
+	import { app, savedFamilies } from '#lib/state.svelte.js';
+	import { andList } from '#lib/format.js';
 	import { t, tb, i18n, LANGS, type Lang } from '#lib/i18n.svelte.js';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -93,8 +94,16 @@
 	}
 	async function toggleNotify(on: boolean) {
 		if (on) await app.enableNotifications();
-		else app.notify = false;
+		else app.setNotify(false);
 	}
+
+	const demo = $derived(app.profile?.kind === 'demo');
+	/** Families left with "Disconnect": forgetting takes them too. */
+	const others = $derived.by(() => {
+		const now = app.profile as any;
+		if (!confirmForget || demo) return [];
+		return (savedFamilies() as any[]).filter((f) => f.topic !== now?.topic || f.broker !== now?.broker).map((f) => f.family?.name ?? f.channels?.[0]?.name ?? f.topic);
+	});
 </script>
 
 {#snippet advanced()}
@@ -223,7 +232,7 @@
 {#snippet leave()}
 	<section class="grid gap-2">
 		<Button variant="outline" onclick={() => app.disconnect(false)}><Unplug />{t('Disconnect (keep history)')}</Button>
-		<Button variant="destructive" onclick={() => (confirmForget = true)}><Trash2 />{t('Forget and delete history on this device')}</Button>
+		<Button variant="destructive" class="h-auto min-h-9 whitespace-normal" onclick={() => (confirmForget = true)}><Trash2 />{t('Forget and delete history on this device')}</Button>
 	</section>
 {/snippet}
 
@@ -300,7 +309,7 @@
 		<h4 class="font-semibold">{t('Notifications')}</h4>
 		<div class="flex items-center justify-between gap-3">
 			<Label for="notif" class="font-normal">{t('Browser notifications for arrivals, departures and warnings')}</Label>
-			<Switch id="notif" checked={app.notify} onCheckedChange={toggleNotify} />
+			<Switch id="notif" bind:checked={() => app.notify, toggleNotify} />
 		</div>
 		<p class="text-muted-foreground text-xs">
 			{t('Alerts come from the app itself, so they only arrive while Lykta is open on this device (it can be in the background).')}
@@ -334,11 +343,18 @@
 <Dialog.Root bind:open={confirmForget}>
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title>{t('Delete everything on this device?')}</Dialog.Title>
+			<Dialog.Title>{demo ? t('Delete the demo?') : t('Delete everything on this device?')}</Dialog.Title>
 			<Dialog.Description>
-				{t("This removes the channel key, places and all stored positions and events from this browser. It can't be undone. Other devices are not affected.")}
+				{#if demo}
+					{t('Only the demo is deleted. A family of your own on this device is kept.')}
+				{:else}
+					{t("This removes the channel key, places and all stored positions and events from this browser. It can't be undone. Other devices are not affected.")}
+				{/if}
 			</Dialog.Description>
 		</Dialog.Header>
+		{#if others.length}
+			<p class="text-destructive text-sm font-medium">{t('This also deletes {names}, which you left earlier but is still on this device.', { names: andList(others) })}</p>
+		{/if}
 		<Dialog.Footer>
 			<Button variant="outline" onclick={() => (confirmForget = false)}>{t('Cancel')}</Button>
 			<Button variant="destructive" onclick={() => { confirmForget = false; app.disconnect(true); }}>{t('Delete')}</Button>

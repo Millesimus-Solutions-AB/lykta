@@ -109,6 +109,13 @@
 		}
 	}
 
+	/** The wrong one was picked in the browser's list. Nothing has been changed on it. */
+	async function another() {
+		await conn?.stop?.();
+		conn = null;
+		reset();
+	}
+
 	export function reset() {
 		phase = 'idle';
 		info = null;
@@ -181,6 +188,7 @@
 				<Switch bind:checked={light} />
 			</label>
 			<Button size="lg" disabled={!!noNetwork || disabled} onclick={apply}>{t(actionLabel)}</Button>
+			<button class="text-muted-foreground w-fit text-xs underline" onclick={another}>{t('Choose another radio')}</button>
 		{/if}
 	{/if}
 

@@ -31,6 +31,9 @@
 	const list = $derived(
 		app.nodes.filter((n) => !q || `${n.name} ${n.id} ${n.short_name ?? ''}`.toLowerCase().includes(q.toLowerCase()))
 	);
+	const colorNames: Record<string, string> = $derived(Object.fromEntries(
+		[t('red'), t('blue'), t('green'), t('orange'), t('purple'), t('teal'), t('pink'), t('yellow')].map((name, i) => [PALETTE[i], name])
+	));
 	const edit = (id: string, patch: any) => app.tracker.edit(id, patch);
 	const latest = $derived(latestFirmware()?.latest ?? null);
 	const outdated = (id: string) => {
@@ -86,7 +89,7 @@
 				</div>
 				{#if firmwareOf(n.id)}
 					{@const fw = firmwareOf(n.id)!}
-					<div class="text-muted-foreground flex items-center gap-1 truncate text-xs">
+					<div class="text-muted-foreground flex flex-wrap items-center gap-x-1 text-xs">
 						{t('Firmware {v}', { v: isLykta(fw.version) ? fw.version : shortVersion(fw.version) })}
 						{#if outdated(n.id)}<span class="text-primary inline-flex items-center gap-0.5 font-medium"><CircleArrowUp class="size-3" />{t('{v} available', { v: latest })}</span>
 						{:else if latest && !isLykta(fw.version)}<span>· {t('up to date')}</span>{/if}
@@ -150,7 +153,8 @@
 										class="size-6 rounded-full border-2 {n.color === c ? 'border-foreground' : 'border-transparent'}"
 										style="background:{c}"
 										onclick={() => edit(n.id, { color: c })}
-										aria-label={t('Colour {c}', { c })}
+										aria-label={t('Colour {c}', { c: colorNames[c] ?? c })}
+										aria-pressed={n.color === c}
 									></button>
 								{/each}
 							</div>

@@ -234,9 +234,8 @@ class HttpConn extends DirectConn {
     try { await this.write(M.toRadio.wantConfig((Math.random() * 1e9) >>> 0)); }
     catch (e) {
       const mixed = location.protocol === "https:" && this.base.startsWith("http:");
-      this.setStatus("error", mixed ? "This page is https, so the browser blocks http:// radios. Use https://<radio-ip> (accept its certificate first) or Bluetooth."
+      throw new Error(mixed ? "This page is https, so the browser blocks http:// radios. Use https://<radio-ip> (accept its certificate first) or Bluetooth."
         : "Can't reach the radio. If it uses https, open " + this.base + " once and accept its certificate.");
-      return;
     }
     this.loop();
   }

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { andList } from '#lib/format.js';
 	/* First-run checklist: gateway online → a tracker reporting → Home and another place marked. */
 	import { groupsWork } from '#lib/site.svelte.js';
 	import { app } from '#lib/state.svelte.js';
@@ -95,7 +96,7 @@
 				{@render status(trackerOk, firstOk && !trackerOk)}
 				<div class="grid gap-1">
 					<span class={trackerOk ? 'text-muted-foreground' : 'font-medium'}>
-						{tracked.length ? t('{names} reporting', { names: tracked.map((n) => n.name).join(t(' and ')) }) : t('A tracker reporting')}
+						{tracked.length ? t('{names} reporting', { names: andList(tracked.map((n) => n.name)) }) : t('A tracker reporting')}
 					</span>
 					{#if !trackerOk}
 						{#if tracked.length}

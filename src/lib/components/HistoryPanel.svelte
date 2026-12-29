@@ -86,8 +86,8 @@
 			</Select.Content>
 		</Select.Root>
 	</div>
-	<div class="grid grid-cols-3 gap-2">
-		<div class="grid gap-1.5"><Label for="hd">{t('Day')}</Label><Input id="hd" type="date" bind:value={date} max={today()} /></div>
+	<div class="grid grid-cols-2 gap-2">
+		<div class="col-span-2 grid gap-1.5"><Label for="hd">{t('Day')}</Label><Input id="hd" type="date" bind:value={date} max={today()} /></div>
 		<div class="grid gap-1.5"><Label for="hf">{t('From')}</Label><Input id="hf" type="time" bind:value={from} /></div>
 		<div class="grid gap-1.5"><Label for="ht">{t('To')}</Label><Input id="ht" type="time" bind:value={to} /></div>
 	</div>
@@ -116,7 +116,7 @@
 				<Button size="icon-sm" variant="outline" onclick={play} aria-label={playing ? t('Pause') : t('Play')}>
 					{#if playing}<Pause />{:else}<Play />{/if}
 				</Button>
-				<Slider type="single" min={0} max={pts.length - 1} step={1} bind:value={app.historyIdx} />
+				<Slider type="single" min={0} max={pts.length - 1} step={1} bind:value={app.historyIdx} aria-label={t('Time')} />
 			</div>
 			{#if cur}
 				<div class="text-muted-foreground flex justify-between text-xs tabular-nums">

@@ -69,7 +69,7 @@
 	});
 
 	async function close() {
-		if (conn && ownConn) await conn.stop?.().catch(() => {});
+		if (conn && ownConn) try { await conn.stop?.(); } catch { /* already gone */ }
 		conn = null;
 		ownConn = false;
 		radio = null;

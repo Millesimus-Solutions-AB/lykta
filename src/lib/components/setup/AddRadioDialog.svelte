@@ -53,7 +53,9 @@
 			app.tracker.edit(r.id, key);
 			if (r.publicKey) app.tracker.trustRadio({ id: r.id, name: r.name, key: r.publicKey });
 		} else {
-			app.tracker.node(r.id);
+			const gw = app.tracker.node(r.id);
+			gw.is_gateway = true;
+			if (!gw.alias) app.tracker.edit(r.id, { alias: t('Home gateway') });
 			// A new family's first Home is where the gateway stands (kept if Home already exists).
 			if (gatewayAt) app.tracker.seedHome(t('Home'), gatewayAt.lat, gatewayAt.lon);
 		}
@@ -63,7 +65,7 @@
 	}
 </script>
 
-<Dialog.Root bind:open onOpenChange={(o) => { if (!o) { doneMsg = ''; manual = false; } }}>
+<Dialog.Root bind:open onOpenChange={(o) => { if (!o) { doneMsg = ''; manual = false; wifiPass = ''; } }}>
 	<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title>{t('Set up another radio')}</Dialog.Title>
@@ -73,18 +75,18 @@
 			<p class="text-muted-foreground text-sm">{t('This needs a family channel. It\'s available when you\'re connected through your server or a setup link.')}</p>
 		{:else}
 			<div class="grid gap-4">
-				<div class="grid grid-cols-2 items-end gap-3">
+				<div class="grid items-end gap-3 sm:grid-cols-2">
 					<div class="grid min-w-0 gap-1.5">
 						<Label>{t('This radio is a…')}</Label>
 						<Select.Root type="single" bind:value={kind}>
-							<Select.Trigger class="w-full">{t(KINDS[kind])}</Select.Trigger>
+							<Select.Trigger class="w-full"><span class="truncate">{t(KINDS[kind])}</span></Select.Trigger>
 							<Select.Content>{#each Object.entries(KINDS) as [v, l]}<Select.Item value={v} label={t(l)} />{/each}</Select.Content>
 						</Select.Root>
 					</div>
 					<div class="grid min-w-0 gap-1.5">
 						<Label>{t('Region')}</Label>
 						<Select.Root type="single" value={String(region)} onValueChange={(v) => (region = +v)}>
-							<Select.Trigger class="w-full">{t(REGION_LABELS[region])}</Select.Trigger>
+							<Select.Trigger class="w-full"><span class="truncate">{t(REGION_LABELS[region])}</span></Select.Trigger>
 							<Select.Content>{#each Object.entries(REGION_LABELS) as [v, l]}<Select.Item value={v} label={t(l)} />{/each}</Select.Content>
 						</Select.Root>
 					</div>
@@ -131,6 +133,7 @@
 				{#if doneMsg}<p class="text-success text-sm">{doneMsg}</p>{/if}
 				{#if manual}
 					<ManualSetup {link} {kind} {profile} {mqtt} psk={family?.psk} />
+					<button class="text-muted-foreground w-fit text-xs underline" onclick={() => (manual = false)}>{t('Let Lykta set up the radio instead')}</button>
 				{:else}
 					{#key kind}
 						<RadioSetup

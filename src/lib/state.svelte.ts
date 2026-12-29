@@ -25,6 +25,14 @@ export { DEFAULT_BROKER };
 export const TOPIC_PREFIX = (import.meta.env.PUBLIC_TOPIC_PREFIX as string) || 'msh/fam/';
 
 const PROFILE_KEY = 'lykta:profile';
+const FAMILIES_KEY = 'lykta:families'; // every family this device has the key to, the latest first
+
+/** The families that can be opened again. The demo or a radio nearby takes PROFILE_KEY, and nobody else has the key. */
+export function savedFamilies(): Profile[] {
+	const read = (k: string) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+	const list: Profile[] = read(FAMILIES_KEY) ?? [], last = read(PROFILE_KEY);
+	return last?.kind === 'mqtt' ? [last, ...list.filter((f) => profileId(f) !== profileId(last))] : list;
+}
 /** Tabs in the simple view (Nodes and History are detailed-only). */
 export const SIMPLE_TABS = ['activity', 'zones', 'settings'];
 
@@ -85,7 +93,15 @@ class AppState {
 	}
 	warning = $state('');
 	stats = $state({ received: 0, decoded: 0, foreign: 0, plaintext: 0 });
-	notify = $state(typeof Notification !== 'undefined' && Notification.permission === 'granted');
+	notify = $state(typeof Notification !== 'undefined' && Notification.permission === 'granted' && !this.notifyOff());
+	/** Turned off here, though the browser still allows it. */
+	private notifyOff() {
+		try { return localStorage.getItem('lykta:notify') === 'off'; } catch { return false; }
+	}
+	setNotify(on: boolean) {
+		this.notify = on;
+		try { on ? localStorage.removeItem('lykta:notify') : localStorage.setItem('lykta:notify', 'off'); } catch {}
+	}
 	history = $state<{ nodeId: string; points: any[]; events: any[] } | null>(null);
 	historyIdx = $state(0);
 	ready = $state(false);
@@ -428,6 +444,11 @@ class AppState {
 		this.ready = true;
 	}
 
+	/** Back to a family that was left with "Disconnect". */
+	reopen(p: Profile) {
+		return this.connect({ ...p, broker: knownBroker((p as any).broker) } as Profile);
+	}
+
 	lastDirect(): Profile | null {
 		try {
 			const s = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null');
@@ -513,16 +534,24 @@ class AppState {
 			toast.warning(t(e.detail), { duration: 15000 });
 		});
 		this.conn = conn;
-		this.profile = p;
-		localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
-		this.refresh();
+		// A radio nearby: stay on the page until it answers. The person may close the browser's list, or it may be out of reach.
+		const direct = p.kind !== 'mqtt' && p.kind !== 'demo';
+		const show = () => {
+			this.profile = p;
+			const known = savedFamilies(); // before the latest one is replaced
+			localStorage.setItem(FAMILIES_KEY, JSON.stringify(p.kind === 'mqtt' ? [p, ...known.filter((f) => profileId(f) !== profileId(p))] : known));
+			localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
+			this.refresh();
+		};
+		if (!direct) show();
 
 		try {
 			await conn.start();
+			if (direct) show();
 		} catch (e: any) {
 			// e.g. the user closed the Bluetooth/USB picker
 			this.status = 'error';
-			this.statusDetail = e?.message || String(e);
+			this.statusDetail = e?.name === 'NotFoundError' ? '' : e?.message || String(e);
 			if (e?.name !== 'NotFoundError') toast.error(t(this.statusDetail));
 			await this.disconnect(false);
 			return false;
@@ -577,6 +606,7 @@ class AppState {
 	/** Delete what this device keeps about one family that it no longer follows. */
 	private forgetFamily(p: Extract<Profile, { kind: 'mqtt' }>) {
 		const id = profileId(p);
+		localStorage.setItem(FAMILIES_KEY, JSON.stringify(savedFamilies().filter((f) => profileId(f) !== id)));
 		for (const k of Object.keys(localStorage)) if (k.startsWith(`lykta:${id}:`)) localStorage.removeItem(k);
 		localStorage.removeItem(`lykta:gs-dismissed:${p.topic}`);
 		indexedDB.deleteDatabase(`lykta-${id}`); // open in another window: that one lets go of it (see 'forgotten')
@@ -585,6 +615,7 @@ class AppState {
 	private async forgetAll(demo: boolean) {
 		localStorage.removeItem(PROFILE_KEY);
 		if (demo) return;
+		localStorage.removeItem(FAMILIES_KEY);
 		for (const k of Object.keys(localStorage)) if (/^lykta:[^:]+:/.test(k)) localStorage.removeItem(k);
 		const dbs = (await indexedDB.databases?.().catch(() => [])) ?? [];
 		for (const { name } of dbs) if (name?.startsWith('lykta-')) indexedDB.deleteDatabase(name);
@@ -628,9 +659,12 @@ class AppState {
 			this.zones = [...this.tracker.zones];
 			this.events = this.tracker.events.slice(0, 150);
 			this.gatewayDown = this.tracker.gatewayDown ?? null;
+			// The alarm was answered ("It's fine") or turned off: its message has done its job.
+			for (const n of this.nodes) if (!n.guard_alarm && this.alarms.delete(n.id)) toast.dismiss(`moved-${n.id}`);
 		});
 	}
 
+	private alarms = new Set<string>();
 	onEvent(ev: any, alert: boolean) {
 		this.refresh();
 		if (!alert) return;
@@ -639,7 +673,10 @@ class AppState {
 			battery: 'Low battery', charge: 'Charge tonight', gateway: 'Home gateway offline?', gateway_ok: 'Home gateway back', message: 'Message', online: 'Back online', moved: 'Movement alarm' } as any)[ev.kind] || 'Lykta');
 		const text = eventText(ev);
 		const warn = ev.kind === 'stale' || ev.kind === 'battery' || ev.kind === 'charge' || ev.kind === 'gateway';
-		if (ev.kind === 'moved') toast.error(title, { description: text, duration: Infinity });
+		if (ev.kind === 'moved') {
+			this.alarms.add(ev.node);
+			toast.error(title, { id: `moved-${ev.node}`, description: text, duration: Infinity });
+		}
 		else (warn ? toast.warning : toast)(title, { description: text });
 		if (this.notify && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
 			const opts = { body: text, tag: ev.kind + ev.node, icon: '/icon-192.png', badge: '/icon-192.png', requireInteraction: ev.kind === 'moved' };
@@ -693,7 +730,7 @@ class AppState {
 			});
 		if (typeof Notification === 'undefined') return toast.error(t('This browser does not support notifications'));
 		const r = await Notification.requestPermission();
-		this.notify = r === 'granted';
+		this.setNotify(r === 'granted');
 		if (!this.notify) toast.error(t('Notifications were blocked in the browser settings'));
 	}
 

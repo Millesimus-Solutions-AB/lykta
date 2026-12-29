@@ -39,6 +39,10 @@ export function ahead(time: number) {
 	return `${day} ${clock(time)}`;
 }
 
+/** "Edith", "Edith and Teo", "Edith, Teo and Rex". */
+export const andList = (names: string[]) =>
+	names.length < 3 ? names.join(t(' and ')) : `${names.slice(0, -1).join(', ')}${t(' and ')}${names[names.length - 1]}`;
+
 /** With one decimal, in the current language ("1.5" / "1,5"). */
 export const dec1 = (x: number) => x.toLocaleString(i18n.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
@@ -51,6 +55,7 @@ export function dur(s: number) {
 	s = Math.max(0, Math.round(s));
 	if (s < 60) return '< 1 min';
 	const m = Math.round(s / 60);
+	if (m >= 48 * 60) return t('{n} days', { n: Math.floor(m / 1440) });
 	return m < 60 ? `${m} min` : t('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 });
 }
 
