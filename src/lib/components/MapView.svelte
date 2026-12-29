@@ -72,7 +72,7 @@
 	/** A tracker on the map: follow it and bring its card into view. Other radios open a popup instead. */
 	function onMarkerClick(id: string) {
 		app.selectedId = id;
-		const n = app.nodes.find((x) => x.id === id);
+		const n = app.mapNodes.find((x) => x.id === id);
 		if (!n?.tracked) return;
 		app.follow(id);
 		if (app.isPhone && app.sheet === 'peek') app.sheet = 'half';
@@ -82,7 +82,7 @@
 	function syncNodes() {
 		if (!map) return;
 		const seen = new Set<string>();
-		for (const n of app.nodes) {
+		for (const n of app.mapNodes) {
 			if (!shown(n)) continue;
 			if (app.simple && !n.tracked) continue; // simple view: only the trackers the family follows
 			seen.add(n.id);
@@ -119,7 +119,7 @@
 		}
 		for (const [id, m] of markers) if (!seen.has(id)) (m.remove(), markers.delete(id));
 		placeLabels();
-		if (!fitted && app.nodes.some(shown)) {
+		if (!fitted && app.mapNodes.some(shown)) {
 			fitted = true;
 			if (app.followId) app.follow(app.followId);
 			else fitAll();
@@ -132,7 +132,7 @@
 		const taken: Box[] = [];
 		const labels: { id: string; p: any; el: HTMLElement }[] = [];
 		for (const [id, m] of markers) {
-			if (!app.nodes.find((n) => n.id === id)?.tracked) continue;
+			if (!app.mapNodes.find((n) => n.id === id)?.tracked) continue;
 			const p = map.latLngToLayerPoint(m.getLatLng());
 			taken.push({ id, x: p.x - 19, y: p.y - 19, w: 38, h: 38 });
 			const el = m.getElement()?.querySelector('.lykta-ago');
@@ -259,7 +259,7 @@
 
 	export function fitAll() {
 		if (!map) return;
-		const pts: any[] = app.tracked.filter((n) => n.lat != null).map((n) => [n.lat, n.lon]);
+		const pts: any[] = app.mapNodes.filter((n) => n.tracked && n.lat != null).map((n) => [n.lat, n.lon]);
 		for (const z of app.zones) pts.push([z.lat, z.lon]);
 		if (!pts.length) for (const n of app.nodes) if (shown(n)) pts.push([n.lat, n.lon]);
 		if (pts.length === 1) map.setView(pts[0], 16);
@@ -336,7 +336,7 @@
 
 	// re-render markers when nodes change, and every 5 s so the "fresh" pulse fades
 	$effect(() => {
-		app.nodes;
+		app.mapNodes;
 		Math.floor(app.now / 5);
 		syncNodes();
 	});

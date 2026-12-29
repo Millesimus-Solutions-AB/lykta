@@ -359,14 +359,14 @@ const PRESETS = { LONG_FAST: 0, LONG_SLOW: 1, MEDIUM_SLOW: 3, MEDIUM_FAST: 4, SH
 function randomPsk(bytes = 32) { return crypto.getRandomValues(new Uint8Array(bytes)); }
 
 /** Encode a Meshtastic ChannelSet: one private channel tuned for tracking, plus (optionally) radio settings. */
-/** ChannelSettings for the family channel. */
-function channelSettings({ name, psk, downlink = false }) {
+/** ChannelSettings for the family channel. precision: 32 = exact positions, 0 = none are sent on this channel. */
+function channelSettings({ name, psk, downlink = false, precision = 32 }) {
   return new PBW()
     .bytes(2, psk)
     .string(3, name)
     .varint(5, 1)                         // uplink_enabled: the home gateway forwards this channel to MQTT
     .varint(6, downlink ? 1 : 0)          // downlink_enabled
-    .msg(7, new PBW().varint(1, 32))      // module_settings.position_precision = 32 (full precision)
+    .msg(7, new PBW().varint(1, precision)) // module_settings.position_precision
     .done();
 }
 

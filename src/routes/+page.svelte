@@ -15,6 +15,8 @@
 	import HistoryPanel from '#lib/components/HistoryPanel.svelte';
 	import SettingsPanel from '#lib/components/SettingsPanel.svelte';
 	import GroupCard from '#lib/components/GroupCard.svelte';
+	import TripDialog from '#lib/components/TripDialog.svelte';
+	import TripCard from '#lib/components/TripCard.svelte';
 	import GroupJoin from '#lib/components/GroupJoin.svelte';
 	import SetupReplace from '#lib/components/SetupReplace.svelte';
 	import GettingStarted from '#lib/components/GettingStarted.svelte';
@@ -161,6 +163,7 @@
 						</p>
 					</div>
 				{/if}
+				{#each app.trips.staff as trip (trip.link.t)}<TripCard {trip} />{/each}
 				<GettingStarted />
 				<SaveLinkReminder />
 				{#if app.gatewayDown}
@@ -183,6 +186,9 @@
 						{/each}
 					</section>
 					<GroupCard />
+				{:else if app.trips.staff.length}
+					<!-- a school may have no trackers of its own -->
+					<div class="h-3"></div>
 				{:else if app.nodes.length}
 					<p class="text-muted-foreground px-4 pt-4 text-sm">
 						{#if app.simple}
@@ -224,7 +230,7 @@
 			>
 				{#if app.followId}
 					<Button size="sm" class="max-w-full min-w-0 shadow-md" onclick={() => (app.followId = null)}>
-						<LocateFixed /><span class="truncate">{t('Following {name}', { name: app.nodes.find((n) => n.id === app.followId)?.name ?? '' })}</span>
+						<LocateFixed /><span class="truncate">{t('Following {name}', { name: app.mapNodes.find((n) => n.id === app.followId)?.name ?? '' })}</span>
 					</Button>
 				{/if}
 				{#if app.simple && (app.routeId || app.followId)}
@@ -265,7 +271,7 @@
 	</Dialog.Content>
 </Dialog.Root>
 
-{#if app.ready}<GroupJoin /><SetupReplace />{/if}
+{#if app.ready}<GroupJoin /><TripDialog /><SetupReplace />{/if}
 
 <Dialog.Root bind:open={zoneDlg}>
 	<Dialog.Content class="sm:max-w-sm">

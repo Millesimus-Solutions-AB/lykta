@@ -9,6 +9,7 @@
 	import { KINDS, kindOf } from '#lib/kinds.js';
 	import PingButton from '#lib/components/PingButton.svelte';
 	import PingNote from '#lib/components/PingNote.svelte';
+	import TripNote from '#lib/components/TripNote.svelte';
 	import SearchBanner from '#lib/components/SearchBanner.svelte';
 	import Search from '@lucide/svelte/icons/search';
 	import LocateFixed from '@lucide/svelte/icons/locate-fixed';
@@ -117,10 +118,11 @@
 			<LocateFixed />{following ? t('Following') : t('Show on map')}
 		</Button>
 		<PingButton {n} />
-		{#if !n.search}
+		{#if !n.search && !app.trips.shareOf(n.id)}
 			<Button size="icon" variant="outline" onclick={() => app.startSearch(n.id)} aria-label={t('Start a search')} title={t('Start a search')}><Search /></Button>
 		{/if}
 	</div>
 	<SearchBanner {n} />
+	<TripNote {n} />
 	<PingNote {n} class="mt-2.5" />
 </div>

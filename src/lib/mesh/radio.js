@@ -240,7 +240,7 @@ function lastValue(msg, field) {
   return typeof v === "bigint" ? (v === 0n ? "" : String(v)) : b64encode(v);
 }
 /** True if the radio's reported settings contain what this step wrote (or the step isn't one we check). */
-function stepStored(conn, [, bytes], fields = MUST_MATCH) {
+function stepStored(conn, [, bytes, precise], fields = MUST_MATCH) {
   const m = pbDecode(bytes);
   for (const [tag, kind] of [[34, "config"], [35, "moduleConfig"]]) {
     const section = F.msg(m, tag);
@@ -256,9 +256,64 @@ function stepStored(conn, [, bytes], fields = MUST_MATCH) {
     const index = F.u32(ch, 1) || 0, wanted = F.msg(ch, 2);
     const seen = conn.channelsSeen.filter((c) => c.index === index).at(-1);
     const now = pbDecode(seen?.settings || new Uint8Array());
+    if (precise && (F.u32(F.msg(wanted, 7) || {}, 1) || 0) !== (F.u32(F.msg(now, 7) || {}, 1) || 0)) return false;
     return [2, 3].every((f) => lastValue(wanted, f) === lastValue(now, f)); // key and name
   }
   return true;
+}
+
+// ---------------------------------------------------------------- trips (trip.js)
+/* A tracker sends its position on the first channel with a precision above 0, and only there. For a trip, that is moved
+ * from the family's channel to a second one with the trip's key. The family's key stays on the tracker the whole time. */
+const TRIP_CHANNEL = 1;
+const channelNow = (conn, index) => {
+  const c = conn.channelsSeen.filter((x) => x.index === index).at(-1);
+  const s = pbDecode(c?.settings || new Uint8Array()), key = F.bytes(s, 2);
+  return { used: !!c?.role, name: F.str(s, 3) || "", key: key?.length ? b64encode(key) : "" };
+};
+const setPositionProfile = (conn, id) => {
+  const p = trackerProfile(id), cur = (f) => conn.config[f] || new Uint8Array();
+  return p ? [["Role", admin.setConfig(CFG.device, concat(cur(CFG.device), patch.device({ role: p.role })))],
+    ["Position reporting", admin.setConfig(CFG.position, concat(cur(CFG.position), patch.trackerPosition(p)))]] : [];
+};
+/** Radios only hear each other with the same region, speed and frequency slot. The slot is given by the channel's name when it
+ * isn't set, and where the band has room for only one, it doesn't matter. */
+export function radioSlot({ region, preset = 0, channelNum = 0, name = "" }) {
+  if (region === 3 && [0, 3, 4, 5, 6].includes(preset)) return 0; // EU 868 has room for a single 250 kHz slot
+  if (channelNum) return channelNum;
+  return 1000 + [...new TextEncoder().encode(name)].reduce((h, c) => (h * 33 + c) >>> 0, 5381);
+}
+/** What the connected radio uses: { region, preset, slot }. preset null: settings of its own. */
+export function radioOf(conn) {
+  const l = pbDecode(conn.config[CFG.lora] || new Uint8Array());
+  const region = F.u32(l, 7) || 0, preset = F.u32(l, 1) ? F.u32(l, 2) || 0 : null;
+  return { region, preset, slot: radioSlot({ region, preset: preset ?? 0, channelNum: F.u32(l, 11) || 0, name: channelNow(conn, 0).name }) };
+}
+
+/** Start sharing. family: { name, psk }; tripKey: base64; radio: the trip's { region, preset, slot }. Throws, before anything
+ * is changed, if this tracker can't be shared as it is. */
+export function planTripStart(conn, { family, tripKey, tripName, radio, profile }) {
+  if (channelNow(conn, 0).key !== b64encode(family.psk)) throw new Error("This tracker isn't set up with your family's key.");
+  const second = channelNow(conn, TRIP_CHANNEL);
+  if (second.used && second.name !== tripName) throw new Error("This tracker already uses its second channel for something else.");
+  const now = radioOf(conn);
+  if (now.region !== radio.region || now.preset !== radio.preset || now.slot !== radio.slot)
+    throw new Error("This tracker uses other radio settings than the teachers' gateway, so they wouldn't hear each other. Nothing was changed.");
+  return [
+    ["Trip channel", admin.setChannel(TRIP_CHANNEL, CHANNEL_ROLE.SECONDARY, channelSettings({ name: tripName, psk: b64decode(tripKey) })), true],
+    ["Family channel", admin.setChannel(0, CHANNEL_ROLE.PRIMARY, channelSettings({ ...family, precision: 0 })), true],
+    ...setPositionProfile(conn, profile),
+  ];
+}
+/** Stop sharing: positions go on the family's channel again, and the trip's is removed. */
+export function planTripBack(conn, { family, tripName, profile }) {
+  if (channelNow(conn, 0).key !== b64encode(family.psk)) throw new Error("This tracker isn't set up with your family's key.");
+  const second = channelNow(conn, TRIP_CHANNEL);
+  return [
+    ["Family channel", admin.setChannel(0, CHANNEL_ROLE.PRIMARY, channelSettings(family)), true],
+    ...(second.used && second.name !== tripName ? [] : [["Trip channel", admin.setChannel(TRIP_CHANNEL, CHANNEL_ROLE.DISABLED, new Uint8Array())]]),
+    ...setPositionProfile(conn, profile),
+  ];
 }
 
 /** Ask the radio for all its settings again. Usually answered after everything sent before, but not always (see applyPlan). */

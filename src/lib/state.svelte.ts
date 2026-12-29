@@ -5,6 +5,7 @@ import { recordFirmware } from './firmware.svelte.js';
 import { Tracker } from './mesh/tracker.js';
 import { Sync } from './mesh/sync.js';
 import { GroupConn, gatewaySealer, gatewaySettings, memberId, parseGatewayStatus, parseGroupLink, readGroupPacket } from './mesh/group.js';
+import { Trips, forgetEndedTrips } from './trips.svelte.js';
 import { CatchUp } from './mesh/catchup.js';
 import { MqttConn, BleConn, SerialConn, HttpConn, DemoConn } from './mesh/connections.js';
 import * as M from './mesh/protocol.js';
@@ -166,6 +167,11 @@ class AppState {
 	get tracked() {
 		return this.nodes.filter((n) => n.tracked);
 	}
+	/** What the map shows: the family's own, and the children on a trip this device follows as a teacher. */
+	get mapNodes(): any[] {
+		const kids = this.trips.onMap;
+		return kids.length ? [...this.nodes, ...kids] : this.nodes;
+	}
 	get canPing() {
 		return !!this.conn?.canPing;
 	}
@@ -183,6 +189,7 @@ class AppState {
 	}
 	async ping(id: string) {
 		const prev = this.pingState(id);
+		if (this.trips.shareOf(id)) return; // it doesn't answer with positions on the family's channel now
 		if (!this.canPing || (prev && !prev.ready)) return;
 		this.pings = { ...this.pings, [id]: { at: Date.now() / 1000 } };
 		try {
@@ -229,9 +236,11 @@ class AppState {
 	/** A group link that was just opened, waiting for a yes in the join dialog. */
 	pendingGroup = $state<GroupLink | null>(null);
 	private groupConn: any = null;
+	/** Trackers shared with teachers for a trip, and trips followed as a teacher (trips.svelte.ts). */
+	trips = new Trips(this);
 
 	/** The family's private channel key: needed for sync and groups (as is a secure page, for the browser's crypto). */
-	private familyPsk(): Uint8Array | null {
+	familyPsk(): Uint8Array | null {
 		const p = this.profile;
 		if (p?.kind !== 'mqtt' || typeof crypto?.subtle === 'undefined') return null;
 		const ch = p.channels.find((c) => c.key && !c.isDefaultKey);
@@ -258,7 +267,7 @@ class AppState {
 		if (!link) void this.sendGatewaySettings();
 		if (!link || !psk || this.groupConn) return;
 
-		const tr = this.tracker, p = this.profile as any;
+		const tr = this.tracker;
 		const saved = JSON.parse(localStorage.getItem(tr.key('group-rosters')) || 'null');
 		const conn = new GroupConn({ ...link, b: reachableBroker(link.b) }, saved?.t === link.t ? saved.rosters : []) as any;
 		this.groupConn = conn;
@@ -299,22 +308,33 @@ class AppState {
 			settings();
 		});
 		conn.addEventListener('raw', async (e: any) => {
-			const pkt: any = await readGroupPacket(e.detail, p.channels, (id: string) => !!tr.node(id, false)?.tracked);
-			if (!pkt || this.groupConn !== conn) return;
-			if (tr.seen.has(`${pkt.from}:${pkt.id}`)) return; // our own gateway or another one was first
-			update({ received: (this.group?.received ?? 0) + 1, last: pkt.t });
-			tr.onPacket(pkt);
+			if (this.groupConn !== conn) return;
+			const r = await this.fromGroup(e.detail);
+			if (r?.fresh) update({ received: (this.group?.received ?? 0) + 1, last: r.pkt.t });
 		});
 		await conn.start();
 	}
+	/** A packet that came through a group or a trip. Null if it isn't from one of our trackers. fresh: not seen before. */
+	async fromGroup(raw: Uint8Array): Promise<{ pkt: any; fresh: boolean } | null> {
+		const tr = this.tracker, p = this.profile as any;
+		if (!tr || p?.kind !== 'mqtt') return null;
+		const pkt: any = (await readGroupPacket(raw, p.channels, (id: string) => !!tr.node(id, false)?.tracked)) ?? (await this.trips.own(raw));
+		if (!pkt || this.tracker !== tr) return null;
+		const fresh = !tr.seen.has(`${pkt.from}:${pkt.id}`); // or our own gateway or another one was first
+		if (fresh) tr.onPacket(pkt);
+		return { pkt, fresh };
+	}
 	/** Tell our gateway which group we're in and what to pass on. The broker keeps it for when the gateway reconnects. */
-	private async sendGatewaySettings() {
-		const psk = this.familyPsk(), tr = this.tracker, conn = this.conn, p = this.profile as any;
-		if (!psk || !tr?.group || conn?.status !== 'connected') return; // never been in a group: nothing to say
-		const link = tr.group.link;
-		if (link && !this.groupConn) return;
-		const ours = [...tr.nodes.values()].filter((n: any) => n.tracked).map((n: any) => n.num);
-		const body = await gatewaySettings(link, link ? this.groupConn.wanted(ours) : []);
+	async sendGatewaySettings() {
+		const psk = this.familyPsk(), tr = this.tracker, conn = this.conn;
+		if (!psk || !(tr?.group || this.trips.any) || conn?.status !== 'connected') return; // never been in a group: nothing to say
+		const trip = this.trips.forGateway(!!tr.group?.link);
+		const link = trip?.link ?? tr.group?.link ?? null, from = trip ?? this.groupConn;
+		if (link && !from) return;
+		// Our own trackers aren't passed on, except those shared with a trip: their positions can't be read with our key.
+		const shared = this.trips.sharedNums;
+		const ours = [...tr.nodes.values()].filter((n: any) => n.tracked).map((n: any) => n.num).filter((n: number) => !shared.includes(n));
+		const body = await gatewaySettings(link, link ? [...new Set([...shared, ...from.wanted(ours)])] : []);
 		conn.publish('lykta/gw', await (await gatewaySealer(psk, conn.cfg.topic)).seal('gw', body), { retain: true });
 	}
 
@@ -387,6 +407,13 @@ class AppState {
 		else toast.error(t("That isn't a valid group link"));
 	}
 
+	private readTripHash() {
+		if (!location.hash.includes('trip=')) return;
+		const text = location.hash;
+		history.replaceState(null, '', location.pathname);
+		if (!this.trips.openLink(text)) toast.error(t("That isn't a valid trip link"));
+	}
+
 	/** On page load: import a shared setup link, or resume the last remote/demo profile. */
 	/** A setup link for another family was opened on a device that already has one: waiting for a yes in SetupReplace. */
 	pendingSetup = $state<Setup | null>(null);
@@ -426,8 +453,10 @@ class AppState {
 
 	private listening = false;
 	async boot() {
+		forgetEndedTrips();
 		this.readGroupHash();
-		if (!this.listening) addEventListener('hashchange', () => { this.readGroupHash(); void this.readSetupHash(); });
+		this.readTripHash();
+		if (!this.listening) addEventListener('hashchange', () => { this.readGroupHash(); this.readTripHash(); void this.readSetupHash(); });
 		this.listening = true;
 		if (await this.readSetupHash()) {
 			this.ready = true;
@@ -561,7 +590,11 @@ class AppState {
 		this.timers.push(setInterval(() => (this.stats = { ...conn.stats }), 2000));
 		this.timers.push(setInterval(() => this.searchTick(), 15000));
 		if (p.kind === 'mqtt' && this.syncEnabled) await this.startSync();
-		if (p.kind === 'mqtt') void this.startGroup();
+		if (p.kind === 'mqtt') {
+			void this.startGroup();
+			this.trips.start(tr);
+			this.timers.push(setInterval(() => this.trips.tick(), 30000));
+		}
 		const tracked = this.tracked;
 		if (tracked.length === 1) this.followId = tracked[0].id;
 		return true;
@@ -629,6 +662,7 @@ class AppState {
 		this.catchUpOn = false;
 		this.catchUpLast = null;
 		this.stopGroup();
+		this.trips.stop();
 		this.gatewayFw = null;
 		this.timers.forEach(clearInterval);
 		this.timers = [];
@@ -670,9 +704,9 @@ class AppState {
 		if (!alert) return;
 		if (this.simple && (ev.kind === 'online' || ev.kind === 'charge')) return; // technical; forecasts are detailed-only
 		const title = t(({ arrive: 'Arrived', enter: 'Arrived', depart: 'On the way', stale: 'Tracker silent',
-			battery: 'Low battery', charge: 'Charge tonight', gateway: 'Home gateway offline?', gateway_ok: 'Home gateway back', message: 'Message', online: 'Back online', moved: 'Movement alarm' } as any)[ev.kind] || 'Lykta');
+			battery: 'Low battery', charge: 'Charge tonight', gateway: 'Home gateway offline?', gateway_ok: 'Home gateway back', message: 'Message', online: 'Back online', moved: 'Movement alarm', trip: 'The trip is over' } as any)[ev.kind] || 'Lykta');
 		const text = eventText(ev);
-		const warn = ev.kind === 'stale' || ev.kind === 'battery' || ev.kind === 'charge' || ev.kind === 'gateway';
+		const warn = ev.kind === 'stale' || ev.kind === 'battery' || ev.kind === 'charge' || ev.kind === 'gateway' || ev.kind === 'trip';
 		if (ev.kind === 'moved') {
 			this.alarms.add(ev.node);
 			toast.error(title, { id: `moved-${ev.node}`, description: text, duration: Infinity });
@@ -711,7 +745,7 @@ class AppState {
 		if (id && id !== this.routeId) this.routeId = null;
 		this.followId = id;
 		if (id && this.isPhone) this.sheet = 'peek'; // show the map
-		const n = this.nodes.find((x) => x.id === id);
+		const n = this.mapNodes.find((x) => x.id === id);
 		if (n?.lat != null) this.focus(n.lat, n.lon, 16);
 	}
 

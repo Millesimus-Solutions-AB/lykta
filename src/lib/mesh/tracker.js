@@ -140,6 +140,7 @@ class Tracker extends EventTarget {
     for (const n of ls("nodes", [])) this.nodes.set(n.id, n);
     this.zones = ls("zones", []);
     this.group = ls("group", null); // { link, u }: the group of families we share gateways with (link null: left it)
+    this.shares = ls("shares", {}); // trackers shared with a trip, and the gateway lent to one (trips.svelte.ts)
     this.zoneTombs = ls("zone-tombs", []); // deleted places, so a deletion syncs instead of coming back
     if (this.db) {
       const tx = this._tx("events");
@@ -355,6 +356,19 @@ class Tracker extends EventTarget {
   /** Join (link object) or leave (null); synced to the family's other devices. */
   setGroup(link) { this._storeGroup({ link, u: Date.now() }); this.emit("settings", {}); }
 
+  // ---- trips (see trip.js): what the family shares, by id. { …, u } or, once it is over and done with, { gone, u }
+  _storeShares(shares) {
+    const cutoff = Date.now() - 90 * 86400_000;
+    this.shares = Object.fromEntries(Object.entries(shares).filter(([, s]) => !s.gone || s.u > cutoff));
+    localStorage.setItem(this.key("shares"), JSON.stringify(this.shares));
+    this.emit("shares", {});
+  }
+  /** rec null: remove. Synced to the family's other devices. */
+  setShare(id, rec) {
+    this._storeShares({ ...this.shares, [id]: { ...(rec ?? { gone: true }), u: Math.max(Date.now(), (this.shares[id]?.u ?? 0) + 1) } });
+    this.emit("settings", {});
+  }
+
   // ---- sync: settings (places + node names/colours/tracked), merged per item, last change wins
   syncState() {
     this._mergeStored();
@@ -368,7 +382,7 @@ class Tracker extends EventTarget {
       if (n.long_name || n.short_name) info[n.id] = { long_name: n.long_name, short_name: n.short_name, hw: n.hw };
     }
     return { zones: this.zones.map(({ id, name, kind, lat, lon, radius, u }) => ({ id, name, kind, lat, lon, radius, u: u || 0 })),
-      tombs: this.zoneTombs, nodes, info, group: this.group ?? undefined };
+      tombs: this.zoneTombs, nodes, info, group: this.group ?? undefined, shares: Object.keys(this.shares).length ? this.shares : undefined };
   }
 
   /** Merge another device's settings. Returns true if this device has changes the other one lacks. */
@@ -429,6 +443,12 @@ class Tracker extends EventTarget {
     const ru = Number(remote.group?.u) || 0, lu = this.group?.u || 0;
     if (ru > lu) this._storeGroup({ link: parseGroupLink(remote.group.link), u: ru });
     else if (lu > ru) localNewer = true;
+
+    const theirs = remote.shares || {}, merged = { ...this.shares };
+    for (const [id, s] of Object.entries(theirs)) if (s && s.u > (merged[id]?.u ?? 0)) merged[id] = s;
+    if (Object.entries(merged).some(([id, s]) => s !== this.shares[id])) this._storeShares(merged);
+    const old = Date.now() - 90 * 86400_000;
+    if (Object.entries(this.shares).some(([id, s]) => s.u > (theirs[id]?.u ?? 0) && !(s.gone && s.u <= old))) localNewer = true;
 
     if (changed) {
       for (const n of this.nodes.values()) if (n.lat != null && n.tracked) this.zoneUpdate(n, n.lat, n.lon, n.pos_time, true);

@@ -116,13 +116,14 @@ class GroupConn extends EventTarget {
       clientId: "lykta-g" + Math.random().toString(16).slice(2, 10),
       username: this.link.u, password: this.link.p, reconnectPeriod: 5000, connectTimeout: 12000, clean: true, queueQoSZero: false,
     });
-    this.client.on("connect", () => this.client.subscribe([`${root}/r/+`, `${root}/p`], (err, granted) =>
+    this.client.on("connect", () => this.client.subscribe(this.subs().map((x) => `${root}/${x}`), (err, granted) =>
       err || granted?.some((g) => g.qos === 128) ? this.setStatus("error", "Not allowed to read this topic") : this.setStatus("connected")));
     this.client.on("reconnect", () => this.setStatus("reconnecting"));
     this.client.on("offline", () => this.setStatus("offline"));
     this.client.on("error", (e) => this.setStatus("error", e.message));
     this.client.on("message", (topic, payload) => this.receive(topic.slice(root.length + 1), new Uint8Array(payload)));
   }
+  subs() { return ["r/+", "p"]; }
   setStatus(s, detail = "") { this.status = s; this.detail = detail; this.dispatchEvent(new CustomEvent("status", { detail: { status: s, detail } })); }
 
   async receive(sub, bytes) {
@@ -131,6 +132,7 @@ class GroupConn extends EventTarget {
       if (raw) this.dispatchEvent(new CustomEvent("raw", { detail: raw }));
       return;
     }
+    if (!sub.startsWith("r/")) return;
     const member = sub.slice(2);
     const raw = await this.sealer.open(sub, bytes);
     let r = null;
@@ -146,7 +148,7 @@ class GroupConn extends EventTarget {
     const cutoff = Date.now() - ROSTER_DAYS * 86_400_000;
     return [...this.rosters].filter(([m, r]) => m !== except && r.nodes.length && r.at > cutoff).map(([, r]) => r);
   }
-  /** Node numbers our gateway should pass on: everyone's but our own, which it can read itself. */
+  /** Node numbers our gateway should pass on: everyone's but our own (ours), which it can read itself. */
   wanted(ours) {
     const own = new Set(ours);
     return [...new Set(this.current().flatMap((r) => r.nodes))].filter((n) => !own.has(n)).sort((a, b) => a - b);
@@ -154,8 +156,11 @@ class GroupConn extends EventTarget {
 
   /** Our trackers, for the others to pass on. An empty list when leaving: it replaces the one the broker keeps. */
   async publishRoster(member, nodes) {
-    const sub = `r/${member}`;
-    const body = await this.sealer.seal(sub, enc.encode(JSON.stringify({ at: Date.now(), nodes })));
+    await this.keep(`r/${member}`, enc.encode(JSON.stringify({ at: Date.now(), nodes })));
+  }
+  /** Send something that the broker keeps for those who connect later. */
+  async keep(sub, bytes) {
+    const body = await this.sealer.seal(sub, bytes);
     if (this.client?.connected) await this.client.publishAsync(`${this.link.t}/${sub}`, body, { retain: true, qos: 1 });
   }
   stop() { this.stopped = true; if (this.client) this.client.end(true); this.setStatus("idle"); }
@@ -170,4 +175,4 @@ async function readGroupPacket(envelope, channels, isOurs, now = Date.now() / 10
   return { ...pkt, t: Math.min(pkt.sent, now), gateway: undefined, viaGroup: true };
 }
 
-export { GroupConn, groupLink, parseGroupLink, memberId, readGroupPacket, gatewaySealer, gatewaySettings, parseGatewayStatus };
+export { hkdf, hex, fromFuture, GroupConn, groupLink, parseGroupLink, memberId, readGroupPacket, gatewaySealer, gatewaySettings, parseGatewayStatus };

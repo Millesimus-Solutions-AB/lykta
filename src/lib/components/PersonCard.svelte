@@ -27,6 +27,7 @@
 	import { KINDS, kindOf } from '#lib/kinds.js';
 	import PingButton from '#lib/components/PingButton.svelte';
 	import PingNote from '#lib/components/PingNote.svelte';
+	import TripNote from '#lib/components/TripNote.svelte';
 	import SearchBanner from '#lib/components/SearchBanner.svelte';
 	import Search from '@lucide/svelte/icons/search';
 
@@ -197,10 +198,11 @@
 		</Button>
 		<Button size="sm" variant="outline" class="flex-1" onclick={showHistory}><History />{t('History')}</Button>
 		<PingButton {n} size="icon-sm" />
-		{#if !n.search}
+		{#if !n.search && !app.trips.shareOf(n.id)}
 			<Button size="icon-sm" variant="outline" onclick={() => app.startSearch(n.id)} aria-label={t('Start a search')} title={t('Start a search')}><Search /></Button>
 		{/if}
 	</div>
 	<SearchBanner {n} />
+	<TripNote {n} />
 	<PingNote {n} class="mt-2 text-xs" />
 </div>

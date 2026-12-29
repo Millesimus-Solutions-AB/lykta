@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { catchUpHours, mustPaste } from '#lib/site.svelte.js';
+	import { catchUpHours, groupsWork, mustPaste } from '#lib/site.svelte.js';
 	import CatchUpChoice from './CatchUpChoice.svelte';
 	import { app, savedFamilies } from '#lib/state.svelte.js';
 	import { andList } from '#lib/format.js';
@@ -27,6 +27,7 @@
 	import RadioTower from '@lucide/svelte/icons/radio-tower';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import AddRadioDialog from './setup/AddRadioDialog.svelte';
+	import TripPanel from './TripPanel.svelte';
 	import GroupPanel from './GroupPanel.svelte';
 	import { familyPin } from '#lib/mesh/radio.js';
 	import * as M from '#lib/mesh/protocol.js';
@@ -226,7 +227,7 @@
 {/snippet}
 
 {#snippet group()}
-	{#if p?.kind === 'mqtt' && app.canGroup}<GroupPanel />{/if}
+	{#if p?.kind === 'mqtt' && app.canGroup}<GroupPanel />{#if groupsWork()}<TripPanel />{/if}{/if}
 {/snippet}
 
 {#snippet leave()}

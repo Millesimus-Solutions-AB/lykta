@@ -13,7 +13,7 @@
 	const label = $derived(resting ? t('You can ask again in a few minutes') : t('Ask for position now'));
 </script>
 
-{#if app.canPing}
+{#if app.canPing && !app.trips.shareOf(n.id)}
 	<Button {size} variant="outline" disabled={resting} onclick={() => app.ping(n.id)} aria-label={label} title={label}>
 		<RefreshCw class={ping?.state === 'waiting' ? 'animate-spin' : ''} />
 	</Button>
