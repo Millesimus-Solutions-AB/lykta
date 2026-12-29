@@ -77,9 +77,9 @@
 							<Button size="xs" variant="outline" class="w-fit" onclick={() => app.openSettings('settings-group')}>{t('Open Settings')}</Button>
 						{/if}
 					{:else}
-					<span class={gatewayOk ? 'text-muted-foreground' : 'font-medium'}>{t('Home gateway online')}</span>
+					<span class={gatewayOk ? 'text-muted-foreground' : 'font-medium'}>{gatewayOk ? t('Home gateway online') : t('Waiting for the home gateway')}</span>
 					{#if !gatewayOk}
-						<span class="text-muted-foreground text-xs">{t("Listening for your gateway… make sure it's plugged in and on WiFi.")}</span>
+						<span class="text-muted-foreground text-xs">{t("Make sure it's plugged in and on WiFi.")}</span>
 						{#if waitingLong}
 							<ul class="text-muted-foreground list-disc pl-4 text-xs">
 								{#if app.warning}<li class="text-destructive">{t(app.warning)}</li>{/if}
@@ -96,7 +96,11 @@
 				{@render status(trackerOk, firstOk && !trackerOk)}
 				<div class="grid gap-1">
 					<span class={trackerOk ? 'text-muted-foreground' : 'font-medium'}>
-						{tracked.length ? t('{names} reporting', { names: andList(tracked.map((n) => n.name)) }) : t('A tracker reporting')}
+						{#if trackerOk}
+							{t('{names} on the map', { names: andList(tracked.filter((n) => n.pos_time).map((n) => n.name)) })}
+						{:else}
+							{tracked.length ? t('Waiting for {names}', { names: andList(tracked.map((n) => n.name)) }) : t('Waiting for a tracker')}
+						{/if}
 					</span>
 					{#if !trackerOk}
 						{#if tracked.length}
