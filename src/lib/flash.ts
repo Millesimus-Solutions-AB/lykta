@@ -49,8 +49,8 @@ export async function downloadImage(img: FirmwareImage): Promise<Uint8Array> {
 /** The radio didn't go into install mode by itself. Nothing has been written. */
 export class NeedsBootButton extends Error {}
 
-/** Write the program and restart the radio. The port must be closed; it is closed again afterwards. */
-export async function writeFirmware(port: any, data: Uint8Array, address: number, expectedChip: string, onProgress: (fraction: number) => void) {
+/** Write the programs and restart the radio. The port must be closed; it is closed again afterwards. */
+export async function writeFirmware(port: any, files: { data: Uint8Array; address: number }[], expectedChip: string, onProgress: (fraction: number) => void) {
 	const { ESPLoader, Transport } = await import('esptool-js');
 	const transport = new Transport(port, false);
 	try {
@@ -62,8 +62,11 @@ export async function writeFirmware(port: any, data: Uint8Array, address: number
 		}
 		if (loader.chip.CHIP_NAME !== expectedChip) throw new Error("This radio's chip doesn't match the firmware.");
 		await loader.writeFlash({
-			fileArray: [{ data, address }], flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false, compress: true,
-			reportProgress: (_i, written, total) => onProgress(written / total) // checked against an MD5 sum when done
+			fileArray: files, flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false, compress: true,
+			reportProgress: (i, written, total) => {
+				const size = (n: number) => files.slice(0, n).reduce((sum, f) => sum + f.data.length, 0);
+				onProgress((size(i) + (written / total) * files[i].data.length) / size(files.length));
+			} // checked against an MD5 sum when done
 		});
 		await loader.after('hard_reset');
 	} finally {

@@ -257,7 +257,7 @@ function decodeFromRadio(bytes) {
     if (data) out.push({ kind: "packet", pkt: normalize(mp, data, null, "direct") });
   }
   const my = F.msg(fr, 3);
-  if (my) out.push({ kind: "myinfo", num: F.u32(my, 1) >>> 0 });
+  if (my) out.push({ kind: "myinfo", num: F.u32(my, 1) >>> 0, env: F.str(my, 13) }); // env: the board it was built for
   const ni = F.msg(fr, 4);
   if (ni) {
     const num = F.u32(ni, 1) >>> 0, id = nodeId(num);

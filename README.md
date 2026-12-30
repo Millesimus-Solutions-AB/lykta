@@ -88,7 +88,7 @@ The pictures show the demo family. Map data © [OpenStreetMap](https://www.opens
 - 📬 Optional **catch-up**: positions sent while nobody had Lykta open are held, still encrypted, in the server's memory
 - 🧩 Changes only what it needs to on the radio, in a single transaction
 - 💡 Turns a radio's blinking status light off, for a bedroom or a hidden tracker
-- 📦 Tracks each radio's firmware version and points to updates
+- 📦 Tracks each radio's firmware version, and updates it to the newest Meshtastic over USB
 
 **Operations**
 - 🐳 One Docker Compose stack: Caddy (automatic HTTPS), Mosquitto, and a tiny registration service
@@ -313,7 +313,7 @@ creates the group and sends the others its link.
 Standard Meshtastic firmware only uploads packets it has the key for, so the gateway needs **Lykta's gateway
 firmware**: Meshtastic with one addition (see below). Without it, the app shows an **Upgrade my gateway** button in
 place of the group. Plug the gateway into a computer with USB, press the button and pick the radio (Chrome or Edge).
-It takes about 3 minutes and keeps the radio's settings. The official Meshtastic flasher (**Update**) switches it back.
+It takes about 3 minutes and keeps the radio's settings. **Update Meshtastic** in the app switches it back.
 
 A family can also start **without a gateway** and rely on a group. It then only sees its trackers where another
 family's gateway hears them, and the app recommends getting one. The setup guide takes the group link right there, so
@@ -473,6 +473,8 @@ The Meshtastic protobuf encoding and decoding, channel encryption and radio fram
 | `src/lib/mesh/catchup.js` | Fetches positions sent while nobody had Lykta open (server side: `deploy/registrar/catchup.mjs`) |
 | `src/lib/mesh/group.js` | Groups of families: sealed packets and tracker lists on a shared topic |
 | `src/lib/flash.ts` | Installs the gateway firmware over USB |
+| `src/lib/meshtastic.ts` | Updates radios to standard Meshtastic, with the rules of [Meshtastic's web flasher](https://github.com/meshtastic/web-flasher) (GPL-3.0) |
+| `deploy/registrar/meshtastic.mjs` | Passes on Meshtastic's list of versions and its files, so browsers only contact Lykta |
 | `deploy/registrar/gateway-firmware.mjs` | Fetches the gateway firmware the app offers |
 | `src/lib/state.svelte.ts` | App state (Svelte 5 runes) |
 | `src/lib/setup.svelte.ts` | Setup guide draft, defaults, registration and backup |

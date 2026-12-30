@@ -84,7 +84,7 @@
 			const data = await downloadImage(radio!.image);
 			await conn?.stop();
 			conn = null;
-			await writeFirmware(port, data, release!.address, radio!.image.chip, (f) => (progress = f));
+			await writeFirmware(port, [{ data, address: release!.address }], radio!.image.chip, (f) => (progress = f));
 			phase = 'checking';
 			await check();
 			phase = 'done';
@@ -184,7 +184,7 @@
 					{#if release.images.some((i) => !i.tested)}{t('Built for, but not tested: {models}.', { models: release.images.filter((i) => !i.tested).map((i) => i.name).join(', ') })}{/if}</p>
 			{/if}
 			<p class="text-muted-foreground text-xs">
-				{t("Made by Lykta, not by the Meshtastic project. To go back to standard Meshtastic, use the official flasher and choose Update.")}
+				{t("Made by Lykta, not by the Meshtastic project. To go back to standard Meshtastic, press the pencil by the gateway under Nodes and choose Update Meshtastic.")}
 				<a class="underline" href={FLASHER_URL} target="_blank" rel="noopener noreferrer">Meshtastic Web Flasher</a>
 				· <a class="underline" href="api/gateway-firmware/lykta-gateway.patch" target="_blank">{t('Source code of the change')}</a>
 			</p>

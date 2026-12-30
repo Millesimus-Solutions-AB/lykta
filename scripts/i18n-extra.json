@@ -173,5 +173,13 @@
  "This tracker uses other radio settings than the teachers' gateway, so they wouldn't hear each other. Nothing was changed.",
  "Trip channel",
  "The trip is over",
- "{trip} is over. Change {name}'s tracker back to stop sharing it."
+ "{trip} is over. Change {name}'s tracker back to stop sharing it.",
+ "Couldn't get Meshtastic's list of versions. Try again later.",
+ "Too many downloads right now. Try again later.",
+ "This version can't be installed on this radio. Choose another one.",
+ "Lykta can't update this radio model. Use Meshtastic's own web flasher.",
+ "That isn't the radio's drive. Pick the one that has the file INFO_UF2.TXT on it.",
+ "The firmware doesn't fit this radio, so nothing was installed. Use Meshtastic's own web flasher.",
+ "Couldn't write to the drive. Try again.",
+ "The radio still runs its old firmware. Try again, or use Meshtastic's own web flasher."
 ]

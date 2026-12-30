@@ -116,7 +116,7 @@ class DirectConn extends Conn {
         if (ev.pkt.num === this.myNum && ev.pkt.type === "nodeinfo") this.owner = ev.pkt.data;
         this.emitPacket(ev.pkt);
       }
-      else if (ev.kind === "myinfo") this.myNum = ev.num;
+      else if (ev.kind === "myinfo") { this.myNum = ev.num; this.env = ev.env; }
       else if (ev.kind === "channel") this.channelsSeen.push(ev);
       else if (ev.kind === "config") this.config[ev.field] = ev.bytes;
       else if (ev.kind === "moduleConfig") this.moduleConfig[ev.field] = ev.bytes;

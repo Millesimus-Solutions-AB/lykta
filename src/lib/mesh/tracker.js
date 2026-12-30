@@ -323,6 +323,22 @@ class Tracker extends EventTarget {
     this.emit("settings", {});
   }
 
+  /** The radio got a new ID (firmware 2.8 works it out from the radio's key): its settings here move along. Its history stays
+   * under the old one, called oldName. */
+  moveNode(from, to, oldName) {
+    const a = this.node(from, false);
+    if (!a || from === to) return false;
+    const b = this.node(to), patch = {};
+    for (const k of NODE_SETTINGS) if (a[k] !== undefined) patch[k] = a[k];
+    if (a.is_gateway) b.is_gateway = true;
+    for (const k of ["long_name", "short_name", "hw"]) b[k] ??= a[k];
+    if (b.lat == null && a.lat != null) // until it reports under the new one
+      for (const k of ["lat", "lon", "alt", "pos_time", "precision_bits", "zone", "battery", "last_heard"]) if (a[k] !== undefined) b[k] = a[k];
+    this.edit(to, patch);
+    this.edit(from, { tracked: false, guard: false, search: null, alias: oldName });
+    return true;
+  }
+
   // ---- zones
   addZone(z) {
     // Random ids: two devices adding a place at the same moment must not collide.

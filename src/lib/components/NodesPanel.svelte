@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { app } from '#lib/state.svelte.js';
-	import { t, tb } from '#lib/i18n.svelte.js';
+	import { t } from '#lib/i18n.svelte.js';
 	import { ago } from '#lib/format.js';
 	import { PALETTE } from '#lib/mesh/tracker.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -12,13 +12,14 @@
 	import CircleArrowUp from '@lucide/svelte/icons/circle-arrow-up';
 	import BatteryMedium from '@lucide/svelte/icons/battery-medium';
 	import Lightbulb from '@lucide/svelte/icons/lightbulb';
+	import MeshtasticDialog from './setup/MeshtasticDialog.svelte';
 	import StatusLightDialog from './setup/StatusLightDialog.svelte';
 	import TrackerProfileDialog from './TrackerProfileDialog.svelte';
 	import { profileLabel } from '#lib/profiles.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { KINDS, KIND_LIST, kindOf } from '#lib/kinds.js';
 	import { isLykta } from '#lib/flash.js';
-	import { firmwareOf, latestFirmware, canUpdate, shortVersion, FLASHER_URL } from '#lib/firmware.svelte.js';
+	import { firmwareOf, latestFirmware, canUpdate, shortVersion } from '#lib/firmware.svelte.js';
 
 	let { onfollow }: { onfollow?: () => void } = $props();
 	let q = $state('');
@@ -28,6 +29,8 @@
 	let lightFor = $state<string | null>(null);
 	const lightNode = $derived(app.nodes.find((n) => n.id === lightFor) ?? null);
 	let lightOpen = $state(false);
+	let updateOpen = $state(false);
+	let menuFor = $state<string | null>(null); // the radio whose menu is open. It closes when a window opens, or it would cover it
 	const list = $derived(
 		app.nodes.filter((n) => !q || `${n.name} ${n.id} ${n.short_name ?? ''}`.toLowerCase().includes(q.toLowerCase()))
 	);
@@ -55,11 +58,8 @@
 						? t('Firmware {v} is out: 1 of your radios runs an older version', { v: latest })
 						: t('Firmware {v} is out: {n} of your radios run an older version', { v: latest, n: outdatedCount })}
 				</p>
-				<p class="text-muted-foreground">
-					{t('Plug the radio into a computer with USB and use the official')}
-					<a class="underline" href={FLASHER_URL} target="_blank" rel="noopener noreferrer">Meshtastic Web Flasher</a>
-					{@html tb('(Chrome or Edge). Choose **Update**, not a full erase, so your family settings stay. Afterwards, connect to it once in Lykta to record the new version.')}
-				</p>
+				<p class="text-muted-foreground">{t('Lykta can update them over USB, from Chrome or Edge on a computer.')}</p>
+				<Button variant="outline" size="sm" class="mt-1 justify-self-start" onclick={() => (updateOpen = true)}><CircleArrowUp />{t('Update a radio')}</Button>
 			</div>
 		</div>
 	{/if}
@@ -97,7 +97,7 @@
 					</div>
 				{/if}
 			</button>
-			<Popover.Root>
+			<Popover.Root bind:open={() => menuFor === n.id, (v) => { if (v) menuFor = n.id; else if (menuFor === n.id) menuFor = null; }}>
 				<Popover.Trigger>
 					{#snippet child({ props })}
 						<Button {...props} size="icon-sm" variant="ghost" aria-label={t('Edit')}><Pencil /></Button>
@@ -135,7 +135,7 @@
 						</label>
 					{/if}
 					{#if n.tracked && !n.is_gateway}
-						<Button variant="outline" size="sm" class="h-auto min-h-8 justify-start py-1.5 text-left whitespace-normal" onclick={() => { profileFor = n.id; profileOpen = true; }}>
+						<Button variant="outline" size="sm" class="h-auto min-h-8 justify-start py-1.5 text-left whitespace-normal" onclick={() => { menuFor = null; profileFor = n.id; profileOpen = true; }}>
 							<BatteryMedium />
 							<span class="grid min-w-0">
 								{t('Battery and updates')}
@@ -143,7 +143,8 @@
 							</span>
 						</Button>
 					{/if}
-					<Button variant="outline" size="sm" class="justify-start" onclick={() => { lightFor = n.id; lightOpen = true; }}><Lightbulb />{t('Status light')}</Button>
+					<Button variant="outline" size="sm" class="justify-start" onclick={() => { menuFor = null; lightFor = n.id; lightOpen = true; }}><Lightbulb />{t('Status light')}</Button>
+					<Button variant="outline" size="sm" class="justify-start" onclick={() => { menuFor = null; updateOpen = true; }}><CircleArrowUp />{t('Update Meshtastic')}</Button>
 					<div class="grid gap-1.5">
 						<Label>{t('Display name')}</Label>
 						<Input value={n.alias ?? ''} placeholder={n.long_name ?? n.id} onchange={(e) => edit(n.id, { alias: e.currentTarget.value.trim() || null })} />
@@ -172,4 +173,5 @@
 
 {#if profileNode}<TrackerProfileDialog node={profileNode} bind:open={profileOpen} />{/if}
 
+<MeshtasticDialog bind:open={updateOpen} />
 {#if lightNode}<StatusLightDialog node={lightNode} bind:open={lightOpen} />{/if}

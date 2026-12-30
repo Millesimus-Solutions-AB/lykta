@@ -29,6 +29,8 @@
 	import AddRadioDialog from './setup/AddRadioDialog.svelte';
 	import TripPanel from './TripPanel.svelte';
 	import GroupPanel from './GroupPanel.svelte';
+	import MeshtasticDialog from './setup/MeshtasticDialog.svelte';
+	import CircleArrowUp from '@lucide/svelte/icons/circle-arrow-up';
 	import { familyPin } from '#lib/mesh/radio.js';
 	import * as M from '#lib/mesh/protocol.js';
 	import X from '@lucide/svelte/icons/x';
@@ -98,6 +100,7 @@
 		else app.setNotify(false);
 	}
 
+	let updateRadio = $state(false);
 	const demo = $derived(app.profile?.kind === 'demo');
 	/** Families left with "Disconnect": forgetting takes them too. */
 	const others = $derived.by(() => {
@@ -276,6 +279,7 @@
 			<h4 class="font-semibold">{t('Radios')}</h4>
 			<p class="text-muted-foreground text-xs">{t('Your trackers and home gateway: names, what each tracker is on, battery and status light.')}</p>
 			<Button variant="outline" onclick={() => app.showRadios()}><RadioTower />{t('Show radios')}</Button>
+			<Button variant="outline" onclick={() => (updateRadio = true)}><CircleArrowUp />{t('Update a radio')}</Button>
 		</section>
 		{@render group()}
 	{:else}{@render advanced()}{/if}
@@ -400,3 +404,5 @@
 </Dialog.Root>
 
 <AddRadioDialog bind:open={addRadio} />
+
+<MeshtasticDialog bind:open={updateRadio} />

@@ -6,6 +6,7 @@ import { env, upgradeFamilies } from './lib.mjs';
 import { Brokers } from './brokers.mjs';
 import { LimitError, SignUps } from './signups.mjs';
 import { checkGatewayFirmware, sendGatewayFirmware } from './gateway-firmware.mjs';
+import { sendMeshtastic } from './meshtastic.mjs';
 
 const cfg = {
   port: +(process.env.PORT || 8080),
@@ -70,6 +71,8 @@ function send(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
+const ipOf = (req) => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+
 function isHome(req) {
   const mark = Buffer.from(String(req.headers['x-lykta-home'] || ''));
   return cfg.fromHome && cfg.homeSecret.length >= 32 && mark.length === cfg.homeSecret.length && timingSafeEqual(mark, cfg.homeSecret);
@@ -98,12 +101,15 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname.startsWith('/api/gateway-firmware/')) {
       return sendGatewayFirmware(res, url.pathname.slice('/api/gateway-firmware/'.length));
     }
+    if (req.method === 'GET' && (url.pathname === '/api/meshtastic' || url.pathname.startsWith('/api/meshtastic/'))) {
+      return await sendMeshtastic(res, url.pathname.slice('/api/meshtastic/'.length), ipOf(req));
+    }
     if (req.method === 'POST' && (url.pathname === '/api/families' || url.pathname === '/api/groups')) {
       const group = url.pathname === '/api/groups';
       if (!cfg.registration && !atHome) return send(res, 403, { error: 'This server only accepts families and groups added by its admin.' });
       // JSON only: plain HTML forms on other sites can't send this, so they can't create accounts.
       if (!(req.headers['content-type'] || '').startsWith('application/json')) return send(res, 415, { error: 'JSON only' });
-      const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+      const ip = ipOf(req);
       if (!atHome && !allowed(ip)) return send(res, 429, { error: 'Too many new families or groups from here. Try again in an hour.' });
       if (group) {
         // On the family's own broker, because that is where its gateway is connected.

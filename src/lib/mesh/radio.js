@@ -55,6 +55,7 @@ export const admin = {
   setChannel: (index, role, settings) => new PBW().msg(33, new PBW().varint(1, index).bytes(2, settings).varint(3, role)).done(),
   setConfig: (field, bytes) => new PBW().msg(34, new PBW().bytes(field, bytes)).done(),
   setModuleConfig: (field, bytes) => new PBW().msg(35, new PBW().bytes(field, bytes)).done(),
+  enterDfu: () => new PBW().varint(21, 1).done(),               // enter_dfu_mode_request: restart as a drive, ready for new firmware (nRF52, RP2040)
   // set_fixed_position: a Position with latitude_i, longitude_i, altitude and location_source = LOC_MANUAL
   getModuleConfig: (type) => new PBW().varint(7, type).done(),   // get_module_config_request
   getConfig: (type) => new PBW().varint(5, type).done(),         // get_config_request
@@ -161,6 +162,13 @@ export const statusLight = (conn) => !F.u32(pbDecode(conn.config?.[CFG.device] |
 /** The step that turns it on or off, for applyPlan. Nothing else changes. */
 export const planLight = (conn, light) =>
   [["Status light", admin.setConfig(CFG.device, concat(conn.config[CFG.device] || new Uint8Array(), patch.device({ light })))]];
+
+/** Does the connected radio send its battery level by itself? */
+export const sendsBattery = (conn) => !!F.u32(pbDecode(conn.moduleConfig?.[MOD.telemetry] || new Uint8Array()), 14);
+
+/** The step that turns that on, for applyPlan. */
+export const planBattery = (conn) =>
+  [["Battery level", admin.setModuleConfig(MOD.telemetry, concat(conn.moduleConfig[MOD.telemetry] || new Uint8Array(), patch.heartbeat()))]];
 
 /** The connected radio's own public key (base64), or null on firmware without public-key security (before 2.5). */
 export function ownPublicKey(conn) {
