@@ -20,6 +20,17 @@ function bearing(lat1, lon1, lat2, lon2) {
   const y = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
   return (Math.atan2(x, y) / r + 360) % 360;
 }
+/** How far away (m) a radio can be at most when it is heard this strongly (dBm) without a relay: free sight, a strong
+ * transmitter and good antennas, so real distances are much shorter. */
+const farthest = (rssi) => 10 ** ((5 - rssi) / 20);
+/** Heard this strongly (dBm) by the gateway in a place, a tracker is still in that place, or just outside the door. */
+const SAME_HOME_DBM = -50;
+/** GPS positions the signal says are impossible are believed after all once they have kept coming this long (s): then it is
+ * more likely that the gateway has been moved. */
+const ODD_S = 30 * 60;
+/** A tracker outside its place has left when the next position is outside too, or when none has come for this long (s). */
+const LEAVE_S = 5 * 60;
+
 /** Approximate radius of Meshtastic's reduced channel position precision. */
 const precisionM = (bits) => (!bits || bits >= 32 ? null : Math.round(23300 / 2 ** (bits - 10)));
 /** Fill a template's {values}. Events keep the template so each device can show them in its own language. */
@@ -603,10 +614,16 @@ class Tracker extends EventTarget {
   }
 
   onPosition(n, d, rxT, pkt, quiet) {
-    const { lat, lon } = d;
+    let { lat, lon } = d;
     if (lat == null || (lat === 0 && lon === 0)) return null;
     const t = Math.round(d.time && Math.abs(d.time - rxT) < 600 ? d.time : rxT); // whole seconds: same key on every device
     if (n.pos_time && t <= n.pos_time) return null;  // old or duplicate
+    // Indoors the GPS can be hundreds of metres wrong. The signal can't: next to the gateway is next to the gateway.
+    const near = this.wrongGps(n, lat, lon, t, pkt);
+    if (near) {
+      ({ lat, lon } = near);
+      d = { ...d, lat, lon, alt: null, speed: 0, heading: null, precision_bits: undefined };
+    }
     let speed = d.speed ?? null, heading = n.heading ?? null;
     if (n.lat != null) {
       const dt = t - n.pos_time, dist = haversine(n.lat, n.lon, lat, lon);
@@ -630,9 +647,30 @@ class Tracker extends EventTarget {
     Object.assign(n, { lat, lon, alt: p.alt, sats: p.sats, precision_bits: d.precision_bits, pos_time: t, speed, heading,
       // Set only when the GPS found the position well before it was sent (trackers with a long time between positions).
       fix_time: d.fix_time && t - d.fix_time > 600 && t - d.fix_time < 7 * 86400 ? d.fix_time : null });
-    this.zoneUpdate(n, lat, lon, t, quiet);
+    this.zoneUpdate(n, lat, lon, t, quiet, this.besideGateway(n, pkt));
     this.guardCheck(n, lat, lon, t, quiet);
     return p;
+  }
+
+  /** The family's gateway, if it heard this packet straight from the tracker and we know where it stands. */
+  heardBy(n, pkt) {
+    const gw = pkt.gateway !== n.id && this.nodes.get(pkt.gateway);
+    return gw?.is_gateway && !gw.tracked && gw.lat != null && pkt.hops === 0 && pkt.rssi < 0 ? gw : null;
+  }
+  /** The gateway, when the tracker is in the same home. Not once the signal and the GPS have disagreed for long. */
+  besideGateway(n, pkt) {
+    const gw = this.heardBy(n, pkt);
+    return gw && pkt.rssi >= SAME_HOME_DBM && !n.odd_since ? gw : null;
+  }
+
+  /** The place of the family's own gateway, when it hears the tracker so well that it can't be where its GPS says. */
+  wrongGps(n, lat, lon, t, pkt) {
+    const gw = this.heardBy(n, pkt);
+    if (!gw) return null;
+    const limit = farthest(pkt.rssi) + 100 + (precisionM(gw.precision_bits) || 0) + (precisionM(n.precision_bits) || 0); // 100: a gateway placed by hand
+    if (haversine(gw.lat, gw.lon, lat, lon) <= limit) { n.odd_since = null; return null; }
+    n.odd_since ??= t;
+    return t - n.odd_since < ODD_S ? { lat: gw.lat, lon: gw.lon } : null;
   }
 
   // ---- movement alarm: for things that should stay put (a parked bike). Remembers where it was when the alarm was
@@ -660,15 +698,22 @@ class Tracker extends EventTarget {
     this.recent.set(id, arr);
   }
 
-  zoneUpdate(n, lat, lon, t, quiet) {
+  /** beside: the gateway, when the signal shows that the tracker is next to it. */
+  zoneUpdate(n, lat, lon, t, quiet, beside = null) {
     const name = this.name(n);
     const cur = this.zones.find((z) => z.id === n.zone);
     if (cur) {
       const d = haversine(cur.lat, cur.lon, lat, lon);
-      if (d <= cur.radius + Math.max(15, 0.15 * cur.radius)) return;  // hysteresis against GPS jitter
-      n.zone = null; n.zone_since = t; n.trip_from = cur.id; n.trip_start = t;
-      if (n.tracked) this.event(n.id, "depart", "{name} left {place}", { name, place: cur.name }, { t, quiet });
+      if (d <= cur.radius + Math.max(15, 0.15 * cur.radius)) { n.leaving = null; return; }  // hysteresis against GPS jitter
+      if (beside && d <= cur.radius + 200 && haversine(cur.lat, cur.lon, beside.lat, beside.lon) <= cur.radius) { n.leaving = null; return; }
+      // One position outside can be a GPS jump. Inside another place it isn't: that is an arrival.
+      if (!quiet && !n.leaving && !this.zones.some((z) => haversine(z.lat, z.lon, lat, lon) <= z.radius)) {
+        n.leaving = { t, at: Date.now() / 1000 };
+        return;
+      }
+      this.leave(n, cur, n.leaving?.t ?? t, quiet);
     }
+    n.leaving = null;
     const inside = this.zones
       .map((z) => [haversine(z.lat, z.lon, lat, lon), z])
       .filter(([d, z]) => d <= z.radius)
@@ -684,6 +729,12 @@ class Tracker extends EventTarget {
       }
       n.zone = z.id; n.zone_since = t; n.trip_from = null; n.trip_start = null;
     } else if (n.zone === undefined) n.zone = null;
+  }
+
+  leave(n, zone, t, quiet = false) {
+    n.leaving = null;
+    n.zone = null; n.zone_since = t; n.trip_from = zone.id; n.trip_start = t;
+    if (n.tracked) this.event(n.id, "depart", "{name} left {place}", { name: this.name(n), place: zone.name }, { t, quiet });
   }
 
   // ---- battery forecast
@@ -867,6 +918,12 @@ class Tracker extends EventTarget {
     this.chargeReminders(now);
     this.watchGateway(now, listeningSince);
     for (const n of this.nodes.values()) {
+      // Outside its place, and then silent: it has left, and may be out of reach.
+      if (n.leaving && now - n.leaving.at > LEAVE_S) {
+        const zone = this.zones.find((z) => z.id === n.zone);
+        if (zone) { this.leave(n, zone, n.leaving.t); this.save(); this.emit("node", { node: this.view(n) }); }
+        else n.leaving = null;
+      }
       if (!n.tracked || n.stale || this.gatewayDown) continue;
       const staleS = staleAfter(n.profile, this.opts.staleMinutes);
       const silentPos = n.zone == null && n.pos_time && now - n.pos_time > staleS;
