@@ -20,6 +20,12 @@ function bearing(lat1, lon1, lat2, lon2) {
   const y = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
   return (Math.atan2(x, y) / r + 360) % 360;
 }
+/** Something removed from the history: a position, or with kind an event. */
+const isRemoval = (x) => !!x && typeof x.node === "string" && x.node.length < 20 && Number.isFinite(x.t) && Number.isFinite(x.u)
+  && (x.kind == null || (typeof x.kind === "string" && x.kind.length < 20));
+const removalKey = (x) => (x.kind ? `e:${x.node}:${x.kind}:${x.t}` : `p:${x.node}:${x.t}`);
+const MAX_REMOVED = 300; // the settings the devices share stay small
+
 /** How far away (m) a radio can be at most when it is heard this strongly (dBm) without a relay: free sight, a strong
  * transmitter and good antennas, so real distances are much shorter. */
 const farthest = (rssi) => 10 ** ((5 - rssi) / 20);
@@ -101,6 +107,7 @@ class Tracker extends EventTarget {
     this.trips = new Map();      // node -> learned trips (usual destinations and durations)
     this._rebuild = { ids: new Set(), timer: null };
     this.nodes = new Map();
+    this.removed = new Map(); // removed from the history: see setRemoved
     this.zones = [];
     this.events = [];
     this.recent = new Map();     // node -> last ~10 min of points (for trips/ETA)
@@ -153,15 +160,16 @@ class Tracker extends EventTarget {
     this.group = ls("group", null); // { link, u }: the group of families we share gateways with (link null: left it)
     this.shares = ls("shares", {}); // trackers shared with a trip, and the gateway lent to one (trips.svelte.ts)
     this.zoneTombs = ls("zone-tombs", []); // deleted places, so a deletion syncs instead of coming back
+    this.removed = new Map(ls("removed", []).filter(isRemoval).map((x) => [removalKey(x), x]));
     if (this.db) {
       const tx = this._tx("events");
       const all = await reqP(tx.objectStore("events").index("t").getAll(IDBKeyRange.lowerBound(Date.now() / 1000 - 7 * 86400)));
-      this.events = all.slice(-200).reverse();
+      this.events = all.filter((e) => !this.isRemoved("e", e)).slice(-200).reverse();
       const since = Date.now() / 1000 - 900;
       const pts = await reqP(this._tx("positions").objectStore("positions").index("t").getAll(IDBKeyRange.lowerBound(since)));
-      for (const p of pts) this._remember(p.node, p);
+      for (const p of pts) if (!this.isRemoved("p", p)) this._remember(p.node, p);
     }
-    this._onStorage = (e) => { if (e.newValue && [this.key("zones"), this.key("zone-tombs")].includes(e.key)) this._mergeStored(); };
+    this._onStorage = (e) => { if (e.newValue && [this.key("zones"), this.key("zone-tombs"), this.key("removed")].includes(e.key)) this._mergeStored(); };
     addEventListener("storage", this._onStorage);
     if (this.db) {
       this.prune().catch((e) => console.warn("history:", e?.message));
@@ -177,7 +185,7 @@ class Tracker extends EventTarget {
     const ls = (k) => { try { return JSON.parse(localStorage.getItem(this.key(k))) ?? []; } catch { return []; } };
     const nodes = {};
     for (const n of ls("nodes")) if (n.su) nodes[n.id] = { ...n, tracked: !!n.tracked, u: n.su };
-    this.mergeSyncState({ zones: ls("zones"), tombs: ls("zone-tombs"), nodes });
+    this.mergeSyncState({ zones: ls("zones"), tombs: ls("zone-tombs"), nodes, removed: ls("removed") });
   }
   /** Stop listening to other windows. */
   close() { this._closed = true; this.db?.close(); removeEventListener("storage", this._onStorage); }
@@ -189,6 +197,7 @@ class Tracker extends EventTarget {
       localStorage.setItem(this.key("nodes"), JSON.stringify([...this.nodes.values()]));
       localStorage.setItem(this.key("zones"), JSON.stringify(this.zones));
       localStorage.setItem(this.key("zone-tombs"), JSON.stringify(this.zoneTombs));
+      localStorage.setItem(this.key("removed"), JSON.stringify([...this.removed.values()]));
     }, 300);
   }
 
@@ -229,8 +238,7 @@ class Tracker extends EventTarget {
   async rebuildTrips(ids) {
     if (!this.db || !this.opts.learn) return;
     for (const id of ids) {
-      const positions = await reqP(this._tx("positions").objectStore("positions").index("node_t")
-        .getAll(IDBKeyRange.bound([id, -Infinity], [id, Infinity])));
+      const positions = await this.track(id, -Infinity, Infinity);
       if (!positions.length) continue;
       const t0 = positions[0].t;
       const derived = deriveTrips(id, positions, this.zones);
@@ -393,7 +401,8 @@ class Tracker extends EventTarget {
       if (n.long_name || n.short_name) info[n.id] = { long_name: n.long_name, short_name: n.short_name, hw: n.hw };
     }
     return { zones: this.zones.map(({ id, name, kind, lat, lon, radius, u }) => ({ id, name, kind, lat, lon, radius, u: u || 0 })),
-      tombs: this.zoneTombs, nodes, info, group: this.group ?? undefined, shares: Object.keys(this.shares).length ? this.shares : undefined };
+      tombs: this.zoneTombs, nodes, info, group: this.group ?? undefined, shares: Object.keys(this.shares).length ? this.shares : undefined,
+      removed: this.removed.size ? [...this.removed.values()] : undefined };
   }
 
   /** Merge another device's settings. Returns true if this device has changes the other one lacks. */
@@ -461,6 +470,11 @@ class Tracker extends EventTarget {
     const old = Date.now() - 90 * 86400_000;
     if (Object.entries(this.shares).some(([id, s]) => s.u > (theirs[id]?.u ?? 0) && !(s.gone && s.u <= old))) localNewer = true;
 
+    const taken = this._mergeRemoved(remote.removed);
+    if (taken.length) { void this._applyRemoved(taken); changed = true; }
+    const known = new Map((Array.isArray(remote.removed) ? remote.removed : []).filter(isRemoval).map((x) => [removalKey(x), x.u]));
+    if ([...this.removed].some(([k, x]) => x.u > (known.get(k) ?? 0))) localNewer = true;
+
     if (changed) {
       for (const n of this.nodes.values()) if (n.lat != null && n.tracked) this.zoneUpdate(n, n.lat, n.lon, n.pos_time, true);
       this.save(); this.emit("zones", {}); this.emit("node", {});
@@ -524,7 +538,7 @@ class Tracker extends EventTarget {
     });
     // Newer than what we show: update the last known position (quietly, without alerts).
     let latest = new Map();
-    for (const p of positions) if (p?.node && (!latest.get(p.node) || p.t > latest.get(p.node).t)) latest.set(p.node, p);
+    for (const p of positions) if (p?.node && !this.isRemoved("p", p) && (!latest.get(p.node) || p.t > latest.get(p.node).t)) latest.set(p.node, p);
     for (const [id, p] of latest) {
       const n = this.node(id);
       if (!n.pos_time || p.t > n.pos_time) {
@@ -541,7 +555,60 @@ class Tracker extends EventTarget {
   }
   async reloadEvents() {
     const all = await this._rows("events", "t", () => IDBKeyRange.lowerBound(Date.now() / 1000 - 7 * 86400));
-    this.events = all.slice(-200).reverse();
+    this.events = all.filter((e) => !this.isRemoved("e", e)).slice(-200).reverse();
+  }
+
+  // ---- removed from the history: a wrong position, or an event it caused. What is removed is remembered, not erased. Otherwise
+  // the family's other devices, which have it too, would send it back. It ages out with the rest of the history.
+  isRemoved(what, x) {
+    if (what === "p") return !!this.removed.get(`p:${x.node}:${x.t}`)?.gone;
+    // Each device creates its own copy of an event, and their clocks can differ a little (as in importHistory).
+    for (const r of this.removed.values()) if (r.gone && r.kind === x.kind && r.node === x.node && Math.abs(r.t - x.t) <= 120) return true;
+    return false;
+  }
+  /** what: "p" a position, "e" an event. gone false: undo. */
+  async setRemoved(what, x, gone = true) {
+    let r = { node: x.node, t: x.t, ...(what === "e" && { kind: x.kind }) };
+    // Undoing what another device removed: its time may differ.
+    const same = what === "e" && [...this.removed.values()].find((o) => o.kind === x.kind && o.node === x.node && Math.abs(o.t - x.t) <= 120);
+    if (same) r = { node: same.node, t: same.t, kind: same.kind };
+    const before = this.removed.get(removalKey(r))?.u ?? 0;
+    r = { ...r, gone, u: Math.max(Date.now(), before + 1) };
+    this._mergeRemoved([r]);
+    await this._applyRemoved([r]);
+    this.save();
+    this.emit("settings", {}); // tells the other devices
+  }
+  /** Takes in newer entries; returns those that changed something. */
+  _mergeRemoved(list) {
+    const oldest = Date.now() / 1000 - this.opts.keepDays * 86400, taken = [];
+    for (const x of Array.isArray(list) ? list : []) {
+      if (!isRemoval(x) || x.t < oldest || !(x.u > (this.removed.get(removalKey(x))?.u ?? 0))) continue;
+      const { node, t, kind, u } = x, r = { node, t, ...(kind && { kind }), gone: !!x.gone, u };
+      this.removed.set(removalKey(r), r);
+      taken.push(r);
+    }
+    const keep = [...this.removed].filter(([, x]) => x.t >= oldest).sort((a, b) => b[1].u - a[1].u || (a[0] < b[0] ? -1 : 1)).slice(0, MAX_REMOVED);
+    this.removed = new Map(keep);
+    return taken.filter((x) => this.removed.has(removalKey(x)));
+  }
+  async _applyRemoved(list) {
+    if (list.some((x) => x.kind)) await this.reloadEvents();
+    const ids = [...new Set(list.filter((x) => !x.kind).map((x) => x.node))];
+    for (const id of ids) {
+      const n = this.nodes.get(id);
+      this.recent.set(id, (this.recent.get(id) || []).filter((p) => !this.isRemoved("p", p)));
+      if (!n?.pos_time || !this.isRemoved("p", { node: id, t: n.pos_time })) continue;
+      // It was the latest one, so the marker stood there: go back to the one before.
+      const p = (await this.track(id, n.pos_time - 86400, n.pos_time)).at(-1);
+      if (!p) continue;
+      Object.assign(n, { lat: p.lat, lon: p.lon, alt: p.alt ?? null, sats: p.sats ?? null, pos_time: p.t, speed: p.speed ?? null, heading: p.heading ?? null, leaving: null });
+      this.zoneUpdate(n, p.lat, p.lon, p.t, true);
+      this.save();
+    }
+    if (ids.length) this.scheduleRebuild(ids);
+    this.emit("removed", {});
+    this.emit("node", {});
   }
 
   // ---- events
@@ -871,14 +938,14 @@ class Tracker extends EventTarget {
   // ---- history
   /** Every stored position between t0 and t1 (seconds), all nodes. */
   async positionsBetween(t0, t1) {
-    return this._rows("positions", "t", () => IDBKeyRange.bound(t0, t1));
+    return (await this._rows("positions", "t", () => IDBKeyRange.bound(t0, t1))).filter((p) => !this.isRemoved("p", p));
   }
   async track(nodeId, t0, t1) {
-    return this._rows("positions", "node_t", () => IDBKeyRange.bound([nodeId, t0], [nodeId, t1]));
+    return (await this._rows("positions", "node_t", () => IDBKeyRange.bound([nodeId, t0], [nodeId, t1]))).filter((p) => !this.isRemoved("p", p));
   }
   async eventsBetween(nodeId, t0, t1) {
     const all = await this._rows("events", "t", () => IDBKeyRange.bound(t0, t1));
-    return all.filter((e) => !nodeId || e.node === nodeId);
+    return all.filter((e) => (!nodeId || e.node === nodeId) && !this.isRemoved("e", e));
   }
 
   // ---- home gateway watch

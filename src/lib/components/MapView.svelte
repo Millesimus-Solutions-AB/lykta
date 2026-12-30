@@ -263,7 +263,8 @@
 		L.circleMarker(ll[0], { radius: 6, color: '#fff', weight: 2, fillColor: '#30a46c', fillOpacity: 1 }).bindTooltip(esc(t('Start'))).addTo(historyLayer);
 		L.circleMarker(ll[ll.length - 1], { radius: 6, color: '#fff', weight: 2, fillColor: '#e5484d', fillOpacity: 1 }).bindTooltip(esc(t('End'))).addTo(historyLayer);
 		scrubMarker = L.circleMarker(ll[0], { radius: 9, color: '#fff', weight: 3, fillColor: color, fillOpacity: 1 }).addTo(historyLayer);
-		map.fitBounds(L.latLngBounds(ll).pad(0.2));
+		if (h.keepView) scrubMarker.setLatLng(ll[untrack(() => app.historyIdx)] ?? ll[0]);
+		else map.fitBounds(L.latLngBounds(ll).pad(0.2));
 	}
 
 	export function fitAll() {

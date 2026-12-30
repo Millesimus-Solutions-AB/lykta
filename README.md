@@ -391,6 +391,10 @@ between the positions on either side. Squares with few observations are paler, s
 chance (signals vary by about ±8 dB). Useful for finding where a roof antenna or a relay node would help. For a
 model of coverage before you have trackers out, see the [3D coverage simulation](docs/coverage/).
 
+Another switch there adds buttons to the History tab for removing a wrong position, or an event it caused, such as a false
+"left home". The family's other devices follow. The row stays in each device's database, marked as removed, until it is
+60 days old like the rest: if it were erased, the next device would send it back. Undo is offered for ten seconds.
+
 ## Simple and detailed view
 
 Each phone or computer picks its own view in **Settings → View on this device**.

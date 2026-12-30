@@ -101,6 +101,12 @@ class AppState {
 		this.coverage = on;
 		try { localStorage.setItem('lykta:coverage', on ? '1' : '0'); } catch {}
 	}
+	/** Debug setting: buttons in the History tab for removing wrong positions and events. Per device. */
+	fixHistory = $state(typeof localStorage !== 'undefined' && localStorage.getItem('lykta:fix-history') === '1');
+	setFixHistory(on: boolean) {
+		this.fixHistory = on;
+		try { localStorage.setItem('lykta:fix-history', on ? '1' : '0'); } catch {}
+	}
 	warning = $state('');
 	stats = $state({ received: 0, decoded: 0, foreign: 0, plaintext: 0 });
 	notify = $state(typeof Notification !== 'undefined' && Notification.permission === 'granted' && !this.notifyOff());
@@ -112,7 +118,8 @@ class AppState {
 		this.notify = on;
 		try { on ? localStorage.removeItem('lykta:notify') : localStorage.setItem('lykta:notify', 'off'); } catch {}
 	}
-	history = $state<{ nodeId: string; points: any[]; events: any[] } | null>(null);
+	/** keepView: the same period again, so the map stays where it is. */
+	history = $state<{ nodeId: string; points: any[]; events: any[]; t0: number; t1: number; keepView?: boolean } | null>(null);
 	historyIdx = $state(0);
 	ready = $state(false);
 	/** Simple: plain status, fewer tabs, no technical details. Detailed: everything. Per device. Simple by default;
@@ -559,6 +566,10 @@ class AppState {
 			if (!this.catchUp?.hold(e.detail)) tr.onPacket(e.detail);
 		});
 		tr.addEventListener('synced', () => this.historyRev++);
+		tr.addEventListener('removed', () => {
+			this.historyRev++;
+			void this.reloadHistory();
+		});
 		// Only with a private key: with a public one, whoever keeps the packets could read them.
 		if (p.kind === 'mqtt' && p.channels.some((c: any) => c.key && !c.isDefaultKey && M.b64decode(c.key).length >= 16)) {
 			const cu = new CatchUp({ conn, tracker: tr, channels: p.channels });
@@ -821,10 +832,25 @@ class AppState {
 		return setupLink(p, this.zones);
 	}
 
+	/** The time of a position just put back (undo): the slider goes to it, so pressing Remove again takes the same one. */
+	restoredAt: number | null = null;
+	/** Something was removed from the history, here or on another device: show the same period again, at the same time. */
+	private async reloadHistory() {
+		const h = this.history, tr = this.tracker;
+		if (!h) return;
+		const at = this.restoredAt ?? h.points[this.historyIdx]?.t ?? 0;
+		this.restoredAt = null;
+		const [points, events] = await Promise.all([tr.track(h.nodeId, h.t0, h.t1), tr.eventsBetween(h.nodeId, h.t0, h.t1)]);
+		if (this.history !== h) return;
+		this.history = { ...h, points, events, keepView: true };
+		const next = points.findIndex((p: any) => p.t >= at);
+		this.historyIdx = next < 0 ? Math.max(0, points.length - 1) : next;
+	}
+
 	async loadHistory(nodeId: string, t0: number, t1: number) {
 		const points = await this.tracker.track(nodeId, t0, t1);
 		const events = await this.tracker.eventsBetween(nodeId, t0, t1);
-		this.history = { nodeId, points, events };
+		this.history = { nodeId, points, events, t0, t1 };
 		this.historyIdx = 0;
 		this.followId = null;
 		if (this.isPhone && this.sheet === 'full') this.sheet = 'half';

@@ -336,6 +336,10 @@
 					<Switch id="coverage" checked={app.coverage} onCheckedChange={(v) => app.setCoverage(v)} />
 				</div>
 				<p>{t('Missing positions are estimated from gaps: a moving tracker normally sends every 30–60 seconds. Squares are 50 m.')}</p>
+				<div class="flex items-center justify-between gap-3">
+					<Label for="fix-history" class="text-foreground font-normal">{t('Remove wrong positions: adds buttons to the History tab. What you remove disappears on all of the family\'s devices')}</Label>
+					<Switch id="fix-history" checked={app.fixHistory} onCheckedChange={(v) => app.setFixHistory(v)} />
+				</div>
 			</div>
 		</details>
 	{/if}

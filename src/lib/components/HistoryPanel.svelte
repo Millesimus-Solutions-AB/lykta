@@ -12,6 +12,10 @@
 	import Play from '@lucide/svelte/icons/play';
 	import Pause from '@lucide/svelte/icons/pause';
 	import X from '@lucide/svelte/icons/x';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import { toast } from 'svelte-sonner';
 
 	const today = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD
 	let nodeId = $state(app.selectedId && app.nodes.some((n) => n.id === app.selectedId) ? app.selectedId : app.tracked[0]?.id ?? app.nodes[0]?.id ?? '');
@@ -39,6 +43,21 @@
 		for (let i = 1; i < line.length; i++) d += haversine(line[i - 1].lat, line[i - 1].lon, line[i].lat, line[i].lon);
 		return { d, moving, max, span: pts[pts.length - 1].t - pts[0].t };
 	});
+
+	/** Removed on all of the family's devices, so a slip of the finger can be undone. */
+	function remove(what: 'p' | 'e', x: any) {
+		stop();
+		const tracker = app.tracker, { node, t: time, kind } = x;
+		void tracker.setRemoved(what, { node, t: time, kind });
+		toast(what === 'p' ? t('The position at {time} was removed', { time: clock(time) }) : t('The event was removed'), {
+			duration: 10000,
+			action: { label: t('Undo'), onClick: () => {
+				if (app.tracker !== tracker) return;
+				if (what === 'p') app.restoredAt = time;
+				void tracker.setRemoved(what, { node, t: time, kind }, false);
+			} }
+		});
+	}
 
 	async function load() {
 		const [y, m, d] = date.split('-').map(Number);
@@ -119,18 +138,26 @@
 					{#if playing}<Pause />{:else}<Play />{/if}
 				</Button>
 				<Slider type="single" min={0} max={pts.length - 1} step={1} bind:value={app.historyIdx} aria-label={t('Time')} />
+				{#if app.fixHistory}
+					<div class="flex shrink-0">
+						<Button size="icon-sm" variant="ghost" disabled={app.historyIdx <= 0} onclick={() => { stop(); app.historyIdx--; }} aria-label={t('Previous position')}><ChevronLeft /></Button>
+						<Button size="icon-sm" variant="ghost" disabled={app.historyIdx >= pts.length - 1} onclick={() => { stop(); app.historyIdx++; }} aria-label={t('Next position')}><ChevronRight /></Button>
+					</div>
+				{/if}
 			</div>
 			{#if cur}
 				<div class="text-muted-foreground flex justify-between text-xs tabular-nums">
 					<span><b class="text-foreground">{clock(cur.t)}</b> · {kmh(cur.speed)}</span>
 					<span>{cur.battery != null ? `${cur.battery}% · ` : ''}{cur.snr != null ? `SNR ${dec1(cur.snr)}` : ''}</span>
 				</div>
+				{#if app.fixHistory}<Button variant="ghost" size="sm" class="text-muted-foreground justify-self-start" onclick={() => remove('p', cur)}><Trash2 />{t('Remove this position')}</Button>{/if}
 			{/if}
 		</div>
 		{#if app.history.events.length}
 			<ul class="grid gap-1 text-sm">
 				{#each app.history.events as e}
-					<li class="flex gap-2"><span class="text-muted-foreground w-11 shrink-0 tabular-nums">{clock(e.t)}</span>{eventText(e)}</li>
+					<li class="flex gap-2"><span class="text-muted-foreground w-11 shrink-0 tabular-nums">{clock(e.t)}</span><span class="min-w-0 flex-1">{eventText(e)}</span>
+						{#if app.fixHistory}<Button size="icon-sm" variant="ghost" class="text-muted-foreground -my-1 shrink-0" onclick={() => remove('e', e)} aria-label={t('Remove this event')}><X /></Button>{/if}</li>
 				{/each}
 			</ul>
 		{/if}

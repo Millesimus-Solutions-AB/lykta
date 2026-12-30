@@ -1022,4 +1022,14 @@ export default {
 	"{trip} is already over": "{trip} är redan slut",
 	"{trip} is over, but the tracker is still shared": "{trip} är slut, men spåraren delas fortfarande",
 	"{trip} was ended by a teacher": "{trip} avslutades av en lärare",
+
+	// ---- Removing from the history
+	'The position at {time} was removed': 'Positionen kl. {time} togs bort',
+	'The event was removed': 'Händelsen togs bort',
+	'Previous position': 'Föregående position',
+	'Next position': 'Nästa position',
+	'Remove this position': 'Ta bort positionen',
+	'Remove this event': 'Ta bort händelsen',
+	"Remove wrong positions: adds buttons to the History tab. What you remove disappears on all of the family's devices":
+		'Ta bort felaktiga positioner: lägger till knappar på fliken Historik. Det du tar bort försvinner på alla familjens enheter',
 } as Record<string, string>;
