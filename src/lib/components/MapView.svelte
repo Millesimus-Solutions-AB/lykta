@@ -6,6 +6,7 @@
 	import { app } from '#lib/state.svelte.js';
 	import { t, i18n } from '#lib/i18n.svelte.js';
 	import { ago, freshness, shownColor, textOn } from '#lib/format.js';
+	import { steadyTrail } from '#lib/mesh/trail.js';
 	import { buildCoverage, classify, median, reliability, samples, confidence, FEW_SAMPLES, COVERAGE_COLORS, type CoverageCell, type CoverageClass } from '#lib/coverage.js';
 	import X from '@lucide/svelte/icons/x';
 
@@ -17,7 +18,7 @@
 	let layers: any = {};
 	const markers = new Map<string, any>();
 	const precisionCircles = new Map<string, any>();
-	const trails = new Map<string, any>();
+	const trails = new Map<string, { line: any; pts: any[] }>(); // pts: every position; the line leaves out GPS drift
 	let zoneLayer: any, historyLayer: any, scrubMarker: any;
 	let fitted = false, homed = false;
 	/** The home gateway isn't shown: it stands still at home, which the Home place already marks. */
@@ -174,9 +175,13 @@
 		}
 	}
 
+	const trailLine = (pts: any[]) => steadyTrail(pts, untrack(() => app.zones)).map((p: any) => [p.lat, p.lon]);
+
+	let trailLoad = 0;
 	async function loadTrails() {
 		if (!map || !app.tracker) return;
-		for (const t of trails.values()) t.remove();
+		const load = ++trailLoad;
+		for (const t of trails.values()) t.line.remove();
 		trails.clear();
 		// Simple view: no trails unless asked for ("Show today's route" while following someone).
 		const simple = app.simple;
@@ -184,14 +189,17 @@
 		const t0 = simple || app.trail === 'today' ? midnight() : Date.now() / 1000 - 3600;
 		for (const n of simple ? app.tracked.filter((x) => x.id === app.routeId) : app.tracked) {
 			const pts = await app.tracker.track(n.id, t0, Date.now() / 1000 + 60);
-			const line = L.polyline(pts.map((p: any) => [p.lat, p.lon]), { color: n.color, weight: 4, opacity: 0.7, lineJoin: 'round' }).addTo(map);
-			trails.set(n.id, line);
+			if (load !== trailLoad || !map) return; // a newer one is drawing them
+			const line = L.polyline(trailLine(pts), { color: n.color, weight: 4, opacity: 0.7, lineJoin: 'round' }).addTo(map);
+			trails.set(n.id, { line, pts });
 		}
 	}
 
 	function onPoint(id: string, p: any) {
 		const t = trails.get(id);
-		if (t) t.addLatLng([p.lat, p.lon]);
+		if (!t) return;
+		t.pts.push(p);
+		t.line.setLatLngs(trailLine(t.pts));
 	}
 
 	// ---- measured coverage (Settings → Debug)
@@ -249,8 +257,9 @@
 		const n = app.nodes.find((x) => x.id === h.nodeId);
 		const color = n?.color || '#3e63dd';
 		const ll = h.points.map((p: any) => [p.lat, p.lon]);
-		L.polyline(ll, { color: '#fff', weight: 8, opacity: 0.9 }).addTo(historyLayer);
-		L.polyline(ll, { color, weight: 4 }).addTo(historyLayer);
+		const line = trailLine(h.points);
+		L.polyline(line, { color: '#fff', weight: 8, opacity: 0.9 }).addTo(historyLayer);
+		L.polyline(line, { color, weight: 4 }).addTo(historyLayer);
 		L.circleMarker(ll[0], { radius: 6, color: '#fff', weight: 2, fillColor: '#30a46c', fillOpacity: 1 }).bindTooltip(esc(t('Start'))).addTo(historyLayer);
 		L.circleMarker(ll[ll.length - 1], { radius: 6, color: '#fff', weight: 2, fillColor: '#e5484d', fillOpacity: 1 }).bindTooltip(esc(t('End'))).addTo(historyLayer);
 		scrubMarker = L.circleMarker(ll[0], { radius: 9, color: '#fff', weight: 3, fillColor: color, fillOpacity: 1 }).addTo(historyLayer);
@@ -349,6 +358,7 @@
 		app.trail;
 		app.view;
 		app.historyRev;
+		app.zones; // drift inside a marked place isn't drawn
 		if (app.simple) app.routeId;
 		app.tracked.map((n) => n.id + n.color).join();
 		loadTrails();

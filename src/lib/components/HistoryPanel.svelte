@@ -3,6 +3,7 @@
 	import { t } from '#lib/i18n.svelte.js';
 	import { clock, dec1, dist, dur, kmh, eventText } from '#lib/format.js';
 	import { haversine } from '#lib/mesh/tracker.js';
+	import { steadyTrail } from '#lib/mesh/trail.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -31,10 +32,11 @@
 		for (let i = 1; i < pts.length; i++) {
 			const step = haversine(pts[i - 1].lat, pts[i - 1].lon, pts[i].lat, pts[i].lon);
 			const dt = pts[i].t - pts[i - 1].t;
-			d += step;
 			if (dt > 0 && dt < 600 && step / dt > 0.5) moving += dt;
 			if (pts[i].speed != null) max = Math.max(max, pts[i].speed);
 		}
+		const line = steadyTrail(pts, app.zones); // as drawn: GPS drift while lying still isn't a distance
+		for (let i = 1; i < line.length; i++) d += haversine(line[i - 1].lat, line[i - 1].lon, line[i].lat, line[i].lon);
 		return { d, moving, max, span: pts[pts.length - 1].t - pts[0].t };
 	});
 
