@@ -274,6 +274,9 @@ Not yet tested with real radios: that the gateway accepts the request from the b
 - **Names stay in Lykta:** Bluetooth shows a radio's short name to every phone nearby, so trackers and parents' radios get
   a neutral one. The real name is synced encrypted between the family's devices. Trackers set up before this: the pencil
   under **Radios → Hide the name on the radio**. A family restored from its gateway alone has to name its trackers again.
+- **New IDs:** firmware 2.8 gives a radio a new ID. When Lykta does the update, the tracker's name, settings and history move
+  along, on all of the family's devices. Updated some other way? Use the pencil on the old one under **Radios → Move the
+  history to…**.
 - On ESP32 boards, turning on WiFi turns off Bluetooth. Use a dedicated board for the gateway.
 - A radio counts as stale after 15 minutes without a position.
 - **Firmware:** versions are recorded whenever a device talks to a radio directly. The Nodes tab flags radios older

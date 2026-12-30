@@ -573,6 +573,13 @@ class AppState {
 			if (!this.catchUp?.hold(e.detail)) tr.onPacket(e.detail);
 		});
 		tr.addEventListener('synced', () => this.historyRev++);
+		tr.addEventListener('moved', (e: any) => {
+			const { from, to } = e.detail;
+			if (this.followId === from) this.followId = to;
+			if (this.selectedId === from) this.selectedId = to;
+			const h: any = this.history;
+			if (h?.nodeId === from) this.history = { ...h, nodeId: to };
+		});
 		tr.addEventListener('removed', () => {
 			this.historyRev++;
 			void this.reloadHistory();

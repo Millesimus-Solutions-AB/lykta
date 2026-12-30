@@ -1077,9 +1077,8 @@ export default {
 		'Ta bort felaktiga positioner: lägger till knappar på fliken Historik. Det du tar bort försvinner på alla familjens enheter',
 
 	// ---- Radios that get a new ID with firmware 2.8
-	'{name} (before the update)': '{name} (före uppdateringen)',
-	'The radio has a new ID. Lykta has moved its name and settings to it, also on your other devices. Its earlier history is under "{name}".':
-		'Radion har fått ett nytt ID. Lykta har flyttat dess namn och inställningar dit, även på dina andra enheter. Den tidigare historiken finns under ”{name}”.',
+	'The radio has a new ID. Lykta has moved its name, settings and history to it, also on your other devices.':
+		'Radion har fått ett nytt ID. Lykta har flyttat dess namn, inställningar och historik dit, även på dina andra enheter.',
 	"The new version stopped the radio's battery reports, and Lykta couldn't turn them on again. Set the radio up again under Settings to get them back.":
 		'Den nya versionen stängde av radions batterirapporter, och Lykta kunde inte slå på dem igen. Ställ in radion på nytt under Inställningar för att få tillbaka dem.',
 	"From version 2.8 a radio gets a new ID. Lykta moves its name and settings along if you update it from your family's Lykta. Going back to an older version later may mean setting it up again.":
@@ -1090,4 +1089,11 @@ export default {
 	"Hide the name": "Dölj namnet",
 	"Hide the name on the radio": "Dölj namnet på radion",
 	"Save the setup link now, so you never need the cable again. Trackers called Lykta and a code need their names again: the names were only in Lykta.": "Spara inställningslänken nu, så behöver du aldrig sladden igen. Spårare som heter Lykta och en kod behöver få sina namn igen, för namnen fanns bara i Lykta.",
+	"Move the history to…": "Flytta historiken till…",
+	"Move the history": "Flytta historiken",
+	"Move to": "Flytta till",
+	"Move": "Flytta",
+	"For a tracker that got a new ID, for example with an update. Positions, events and trips move to the new one, and {name} disappears from the list, also on your other devices.": "För en spårare som har fått ett nytt ID, till exempel vid en uppdatering. Positioner, händelser och resor flyttas till den nya, och {name} försvinner ur listan, även på dina andra enheter.",
+	"This can't be undone. Only do it if it's the same tracker.": "Det går inte att ångra. Gör det bara om det är samma spårare.",
+	"The history now belongs to {name}": "Historiken hör nu till {name}",
 } as Record<string, string>;

@@ -13,6 +13,8 @@
 	import BatteryMedium from '@lucide/svelte/icons/battery-medium';
 	import Lightbulb from '@lucide/svelte/icons/lightbulb';
 	import MeshtasticDialog from './setup/MeshtasticDialog.svelte';
+	import MoveHistoryDialog from './setup/MoveHistoryDialog.svelte';
+	import History from '@lucide/svelte/icons/history';
 	import RadioSettingDialog from './setup/RadioSettingDialog.svelte';
 	import { isNeutral } from '#lib/mesh/radio.js';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
@@ -39,6 +41,8 @@
 		settingOpen = true;
 	}
 	let updateOpen = $state(false);
+	let moveFor = $state<any>(null); // as it was when chosen: it disappears from the list
+	let moveOpen = $state(false);
 	let menuFor = $state<string | null>(null); // the radio whose menu is open. It closes when a window opens, or it would cover it
 	const list = $derived(
 		app.nodes.filter((n) => !q || `${n.name} ${n.id} ${n.short_name ?? ''}`.toLowerCase().includes(q.toLowerCase()))
@@ -157,6 +161,9 @@
 						<Button variant="outline" size="sm" class="justify-start" onclick={() => openSetting(n.id, 'name')}><EyeOff />{t('Hide the name on the radio')}</Button>
 					{/if}
 					<Button variant="outline" size="sm" class="justify-start" onclick={() => { menuFor = null; updateOpen = true; }}><CircleArrowUp />{t('Update Meshtastic')}</Button>
+					{#if !n.tracked && !n.is_gateway && n.su && app.tracked.some((x) => !x.is_gateway)}
+						<Button variant="outline" size="sm" class="justify-start" onclick={() => { menuFor = null; moveFor = n; moveOpen = true; }}><History />{t('Move the history to…')}</Button>
+					{/if}
 					<div class="grid gap-1.5">
 						<Label>{t('Display name')}</Label>
 						<Input value={n.alias ?? ''} placeholder={n.long_name ?? n.id} onchange={(e) => edit(n.id, { alias: e.currentTarget.value.trim() || null })} />
@@ -186,4 +193,5 @@
 {#if profileNode}<TrackerProfileDialog node={profileNode} bind:open={profileOpen} />{/if}
 
 <MeshtasticDialog bind:open={updateOpen} />
+{#if moveFor}<MoveHistoryDialog from={moveFor} bind:open={moveOpen} />{/if}
 {#if settingNode}<RadioSettingDialog node={settingNode} {setting} bind:open={settingOpen} />{/if}

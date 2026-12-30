@@ -32,7 +32,7 @@
 	let board = $state('');
 	let version = $state('');
 	let kept = $state(true);
-	let oldName = $state(''); // what its earlier history is called, if it got a new ID
+	let newId = $state(false);
 	let battery = $state(true); // still sends its battery level, if it did before
 	let port: any = null;
 	let conn: any = null;
@@ -65,7 +65,7 @@
 			conn = radio = program = null;
 			files = [];
 			board = version = error = '';
-			oldName = '';
+			newId = false;
 			battery = true;
 			phase = 'idle';
 		};
@@ -201,11 +201,7 @@
 						throw Object.assign(new Error("The radio still runs its old firmware. Try again, or use Meshtastic's own web flasher."), { final: true });
 					}
 					kept = same && channelsOf(c) === radio!.channels;
-					const known = id !== radio!.id && same && app.tracker?.node(radio!.id, false);
-					if (known) {
-						const name = t('{name} (before the update)', { name: app.tracker.name(known) });
-						if (app.tracker.moveNode(radio!.id, id, name)) oldName = name;
-					}
+					if (id !== radio!.id && same && app.tracker) newId = !!(await app.tracker.moveNode(radio!.id, id));
 					if (kept && radio!.battery && !sendsBattery(c)) battery = await (applyPlan as any)(c, planBattery(c)).then(() => sendsBattery(c), () => false); // read back from the radio
 					phase = 'done';
 					return;
@@ -238,7 +234,7 @@
 			<p class="text-muted-foreground text-sm">
 				{kept ? t('The family channel and the other channels are still there. You can unplug the cable.') : t("The radio's channels aren't the same as before. Set it up again under Settings, so that your family sees it.")}
 			</p>
-			{#if oldName}<p class="text-muted-foreground text-sm">{t('The radio has a new ID. Lykta has moved its name and settings to it, also on your other devices. Its earlier history is under "{name}".', { name: oldName })}</p>{/if}
+			{#if newId}<p class="text-muted-foreground text-sm">{t('The radio has a new ID. Lykta has moved its name, settings and history to it, also on your other devices.')}</p>{/if}
 			{#if !battery}<p class="text-muted-foreground text-sm">{t("The new version stopped the radio's battery reports, and Lykta couldn't turn them on again. Set the radio up again under Settings to get them back.")}</p>{/if}
 			<Dialog.Footer><Button onclick={() => (open = false)}>{t('Close')}</Button></Dialog.Footer>
 		{:else if busy}

@@ -93,7 +93,7 @@
 		if (app.selectedId) nodeId = app.selectedId;
 	});
 	$effect(() => {
-		if (!nodeId) nodeId = app.tracked[0]?.id ?? app.nodes[0]?.id ?? ''; // opened before any radio was known
+		if (!app.nodes.some((n) => n.id === nodeId)) nodeId = app.tracked[0]?.id ?? app.nodes[0]?.id ?? ''; // opened before any radio was known, or it has a new ID
 	});
 </script>
 

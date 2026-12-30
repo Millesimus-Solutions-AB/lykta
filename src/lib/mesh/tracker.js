@@ -24,6 +24,8 @@ function bearing(lat1, lon1, lat2, lon2) {
 const isRemoval = (x) => !!x && typeof x.node === "string" && x.node.length < 20 && Number.isFinite(x.t) && Number.isFinite(x.u)
   && (x.kind == null || (typeof x.kind === "string" && x.kind.length < 20));
 const removalKey = (x) => (x.kind ? `e:${x.node}:${x.kind}:${x.t}` : `p:${x.node}:${x.t}`);
+/** A radio that got a new ID, as kept and synced: its old ID -> { to, name, u }. to null: the old ID is in use again. */
+const isMove = (id, m) => /^![0-9a-f]{8}$/.test(id) && !!m && (m.to === null || /^![0-9a-f]{8}$/.test(m.to)) && m.to !== id && Number.isFinite(m.u);
 const MAX_REMOVED = 300; // the settings the devices share stay small
 
 /** How far away (m) a radio can be at most when it is heard this strongly (dBm) without a relay: free sight, a strong
@@ -108,6 +110,7 @@ class Tracker extends EventTarget {
     this._rebuild = { ids: new Set(), timer: null };
     this.nodes = new Map();
     this.removed = new Map(); // removed from the history: see setRemoved
+    this.moved = {};          // radios that got a new ID: see moveHistory
     this.zones = [];
     this.events = [];
     this.recent = new Map();     // node -> last ~10 min of points (for trips/ETA)
@@ -155,6 +158,7 @@ class Tracker extends EventTarget {
   async init() {
     await this._open().catch((e) => console.warn("history:", e?.message));
     const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(this.key(k))) ?? d; } catch { return d; } };
+    this.moved = Object.fromEntries(Object.entries(ls("moved", {})).filter(([id, m]) => isMove(id, m)));
     for (const n of ls("nodes", [])) {
       if (n.zone != null) n.zone_since ??= n.pos_time; // missing after the first moves to a new ID (moveNode)
       this.nodes.set(n.id, n);
@@ -164,6 +168,8 @@ class Tracker extends EventTarget {
     this.shares = ls("shares", {}); // trackers shared with a trip, and the gateway lent to one (trips.svelte.ts)
     this.zoneTombs = ls("zone-tombs", []); // deleted places, so a deletion syncs instead of coming back
     this.removed = new Map(ls("removed", []).filter(isRemoval).map((x) => [removalKey(x), x]));
+    // A move that was interrupted (Lykta was closed): finish it before the history is shown.
+    if (this.db && localStorage.getItem(this.key("moving"))) await this._moveRows().catch((e) => console.warn("history:", e?.message));
     if (this.db) {
       const tx = this._tx("events");
       const all = await reqP(tx.objectStore("events").index("t").getAll(IDBKeyRange.lowerBound(Date.now() / 1000 - 7 * 86400)));
@@ -172,7 +178,7 @@ class Tracker extends EventTarget {
       const pts = await reqP(this._tx("positions").objectStore("positions").index("t").getAll(IDBKeyRange.lowerBound(since)));
       for (const p of pts) if (!this.isRemoved("p", p)) this._remember(p.node, p);
     }
-    this._onStorage = (e) => { if (e.newValue && [this.key("zones"), this.key("zone-tombs"), this.key("removed")].includes(e.key)) this._mergeStored(); };
+    this._onStorage = (e) => { if (e.newValue && [this.key("zones"), this.key("zone-tombs"), this.key("removed"), this.key("moved")].includes(e.key)) this._mergeStored(); };
     addEventListener("storage", this._onStorage);
     if (this.db) {
       this.prune().catch((e) => console.warn("history:", e?.message));
@@ -188,7 +194,7 @@ class Tracker extends EventTarget {
     const ls = (k) => { try { return JSON.parse(localStorage.getItem(this.key(k))) ?? []; } catch { return []; } };
     const nodes = {};
     for (const n of ls("nodes")) if (n.su) nodes[n.id] = { ...n, tracked: !!n.tracked, u: n.su };
-    this.mergeSyncState({ zones: ls("zones"), tombs: ls("zone-tombs"), nodes, removed: ls("removed") });
+    this.mergeSyncState({ zones: ls("zones"), tombs: ls("zone-tombs"), nodes, removed: ls("removed"), moved: ls("moved") });
   }
   /** Stop listening to other windows. */
   close() { this._closed = true; this.db?.close(); removeEventListener("storage", this._onStorage); }
@@ -201,6 +207,7 @@ class Tracker extends EventTarget {
       localStorage.setItem(this.key("zones"), JSON.stringify(this.zones));
       localStorage.setItem(this.key("zone-tombs"), JSON.stringify(this.zoneTombs));
       localStorage.setItem(this.key("removed"), JSON.stringify([...this.removed.values()]));
+      localStorage.setItem(this.key("moved"), JSON.stringify(this.moved));
     }, 300);
   }
 
@@ -318,6 +325,7 @@ class Tracker extends EventTarget {
     if (!n) return;
     for (const k of NODE_SETTINGS) if (k in patch) n[k] = patch[k];
     if ("guard" in patch) this.armGuard(n);
+    if (patch.tracked && this.moved[id]?.to) this.moved[id] = { to: null, name: "", u: Math.max(Date.now(), this.moved[id].u + 1) }; // set up again under its old ID
     n.su = Date.now(); // settings changed: synced to the family's other devices
     if (n.tracked && n.lat != null && n.zone === undefined) this.zoneUpdate(n, n.lat, n.lon, n.pos_time, true);
     if (patch.tracked) this.scheduleRebuild([id]);
@@ -326,9 +334,8 @@ class Tracker extends EventTarget {
     this.emit("settings", {});
   }
 
-  /** The radio got a new ID (firmware 2.8 works it out from the radio's key): its settings here move along. Its history stays
-   * under the old one, called oldName. */
-  moveNode(from, to, oldName) {
+  /** The radio got a new ID (firmware 2.8 works it out from the radio's key): its settings and history here move along. */
+  moveNode(from, to) {
     const a = this.node(from, false);
     if (!a || from === to) return false;
     const b = this.node(to), patch = {};
@@ -338,8 +345,94 @@ class Tracker extends EventTarget {
     if (b.lat == null && a.lat != null) // until it reports under the new one
       for (const k of ["lat", "lon", "alt", "pos_time", "precision_bits", "zone", "zone_since", "trip_from", "trip_start", "battery", "last_heard"]) if (a[k] !== undefined) b[k] = a[k];
     this.edit(to, patch);
-    this.edit(from, { tracked: false, guard: false, search: null, alias: oldName });
+    return this.moveHistory(from, to);
+  }
+
+  // ---- a radio with a new ID: everything known under the old one goes to the new one, and the old one disappears. The move is
+  // remembered and synced: each device moves its own copy, and whatever still arrives under the old ID ends up under the new.
+  /** The ID a radio has now. */
+  idNow(id) {
+    for (let i = 0; i < 10 && this.moved?.[id]?.to; i++) id = this.moved[id].to;
+    return id;
+  }
+  /** Is it the same radio? */
+  _same(a, b) { return a === b || this.idNow(a) === this.idNow(b); }
+  /** Move everything from one ID to another. Can't be undone. */
+  async moveHistory(from, to) {
+    const a = this.node(from, false), now = Date.now();
+    if (!a || from === to) return false;
+    const moves = { [from]: { to, name: this.name(a), u: Math.max(now, (this.moved[from]?.u ?? 0) + 1) } };
+    if (this.moved[to]?.to) moves[to] = { to: null, name: "", u: Math.max(now, this.moved[to].u + 1) };
+    await this._applyMoves(this._mergeMoved(moves));
+    this.save();
+    this.emit("settings", {}); // tells the other devices
     return true;
+  }
+  /** Takes in newer moves; returns the old IDs that now lead somewhere else. */
+  _mergeMoved(moves) {
+    const taken = [];
+    // IDs in use again first: a radio that goes back to its old ID isn't a circle.
+    const list = Object.entries(moves && typeof moves === "object" ? moves : {}).sort((a, b) => (a[1]?.to ? 1 : 0) - (b[1]?.to ? 1 : 0));
+    for (const [id, m] of list) {
+      const mine = this.moved[id];
+      if (!isMove(id, m) || !(m.u > (mine?.u ?? 0))) continue;
+      this.moved[id] = { to: m.to, name: String(m.name ?? "").slice(0, 60), u: m.u };
+      if (m.to && this.idNow(m.to) === id) { mine ? (this.moved[id] = mine) : delete this.moved[id]; continue; } // a circle
+      if (m.to) taken.push(id);
+    }
+    return taken;
+  }
+  /** The radios at once, their stored history right after. */
+  async _applyMoves(ids) {
+    if (!ids.length) return;
+    localStorage.setItem(this.key("moving"), "1"); // until the history is moved too
+    for (const id of ids) {
+      const a = this.nodes.get(id);
+      if (a) {
+        const b = this.node(this.idNow(id));
+        for (const k of ["long_name", "short_name", "hw"]) b[k] ??= a[k];
+        if (a.pos_time && !(b.pos_time >= a.pos_time))
+          for (const k of ["lat", "lon", "alt", "pos_time", "precision_bits", "zone", "zone_since", "trip_from", "trip_start"]) b[k] = a[k];
+        b.last_heard = Math.max(a.last_heard || 0, b.last_heard || 0) || undefined;
+        this.nodes.delete(id);
+      }
+      const to = this.idNow(id), pts = this.recent.get(id);
+      if (pts) this.recent.set(to, [...pts.map((p) => ({ ...p, node: to })), ...(this.recent.get(to) || [])].sort((x, y) => x.t - y.t));
+      this.recent.delete(id);
+      this.emit("moved", { from: id, to });
+    }
+    for (const e of this.events) if (e.node) e.node = this.idNow(e.node);
+    this.emit("node", {});
+    try {
+      if (!this.db) await this._open();
+      await this._moveRows();
+      await this.loadTrips();
+      this.scheduleRebuild([...new Set(ids.map((id) => this.idNow(id)))].filter((id) => this.nodes.get(id)?.tracked));
+      await this.reloadEvents();
+    } catch (e) { console.warn("history:", e?.message); } // tried again the next time Lykta opens
+    this.emit("removed", {}); // the history looks different now
+    this.emit("node", {});
+  }
+  /** All of the history in one go: either everything is moved or nothing. */
+  async _moveRows() {
+    const olds = Object.keys(this.moved).filter((id) => this.moved[id].to);
+    await new Promise((res, rej) => {
+      const tx = this._tx(["positions", "events", "trips"], "readwrite");
+      const ps = tx.objectStore("positions");
+      const each = (request, fn) => { request.onsuccess = () => { const c = request.result; if (c) { fn(c); c.continue(); } }; };
+      for (const id of olds) {
+        const to = this.idNow(id);
+        each(ps.index("node_t").openCursor(IDBKeyRange.bound([id, -Infinity], [id, Infinity])), (c) => {
+          const row = c.value, key = c.primaryKey;
+          ps.index("node_t").count(IDBKeyRange.only([to, row.t])).onsuccess = (e) => (e.target.result ? ps.delete(key) : ps.put({ ...row, node: to }, key));
+        });
+        each(tx.objectStore("trips").index("node_start").openCursor(IDBKeyRange.bound([id, -Infinity], [id, Infinity])), (c) => c.update({ ...c.value, node: to }));
+      }
+      each(tx.objectStore("events").openCursor(), (c) => { if (olds.includes(c.value.node)) c.update({ ...c.value, node: this.idNow(c.value.node) }); });
+      tx.oncomplete = res;
+      tx.onerror = tx.onabort = () => rej(tx.error);
+    });
+    localStorage.removeItem(this.key("moving"));
   }
 
   // ---- zones
@@ -419,9 +512,16 @@ class Tracker extends EventTarget {
         profile: n.profile ?? null, admin_keys: n.admin_keys ?? null, u: n.su };
       if (n.long_name || n.short_name) info[n.id] = { long_name: n.long_name, short_name: n.short_name, hw: n.hw };
     }
+    // Devices with an older Lykta don't know about moves. They get the old ID as a radio that isn't tracked, or they would keep
+    // telling us that we lack it.
+    for (const [id, m] of Object.entries(this.moved)) if (m.to) {
+      nodes[id] = { alias: m.name, color: PALETTE[0], tracked: false, kind: null, guard: false, profile: null, admin_keys: null, u: Math.max(m.u, m.seen ?? 0) };
+      info[id] = { long_name: m.name, short_name: "" };
+    }
     return { zones: this.zones.map(({ id, name, kind, lat, lon, radius, u }) => ({ id, name, kind, lat, lon, radius, u: u || 0 })),
       tombs: this.zoneTombs, nodes, info, group: this.group ?? undefined, shares: Object.keys(this.shares).length ? this.shares : undefined,
-      removed: this.removed.size ? [...this.removed.values()] : undefined };
+      removed: this.removed.size ? [...this.removed.values()] : undefined,
+      moved: Object.keys(this.moved).length ? Object.fromEntries(Object.entries(this.moved).map(([id, { to, name, u }]) => [id, { to, name, u }])) : undefined };
   }
 
   /** Merge another device's settings. Returns true if this device has changes the other one lacks. */
@@ -455,8 +555,12 @@ class Tracker extends EventTarget {
     if ([...tombs.keys()].some((id) => !(remote.tombs || []).some((t) => t.id === id))) localNewer = true;
     this.zoneTombs = [...tombs].map(([id, u]) => ({ id, u }));
 
+    const moves = this._mergeMoved(remote.moved);
+    if (Object.entries(this.moved).some(([id, m]) => m.u > (remote.moved?.[id]?.u ?? 0))) localNewer = true;
+
     const remoteNodes = remote.nodes || {};
     for (const [id, rn] of Object.entries(remoteNodes)) {
+      if (this.moved[id]?.to) { if (rn.u > this.moved[id].u) this.moved[id].seen = Math.max(rn.u, this.moved[id].seen ?? 0); continue; }
       const n = this.node(id);
       if (!n.su || rn.u > n.su) {
         const guardChanged = !!n.guard !== !!rn.guard;
@@ -471,6 +575,7 @@ class Tracker extends EventTarget {
     // Radio names heard by another device (radios announce them only every few hours).
     const remoteInfo = remote.info || {};
     for (const [id, ri] of Object.entries(remoteInfo)) {
+      if (this.moved[id]?.to) continue;
       const n = this.node(id);
       if (!n.long_name && !n.short_name && (ri.long_name || ri.short_name)) {
         Object.assign(n, { long_name: ri.long_name, short_name: ri.short_name, hw: n.hw ?? ri.hw }); changed = true;
@@ -493,6 +598,8 @@ class Tracker extends EventTarget {
     if (taken.length) { void this._applyRemoved(taken); changed = true; }
     const known = new Map((Array.isArray(remote.removed) ? remote.removed : []).filter(isRemoval).map((x) => [removalKey(x), x.u]));
     if ([...this.removed].some(([k, x]) => x.u > (known.get(k) ?? 0))) localNewer = true;
+
+    if (moves.length) { void this._applyMoves(moves); changed = true; }
 
     if (changed) {
       for (const n of this.nodes.values()) if (n.lat != null && n.tracked) this.zoneUpdate(n, n.lat, n.lon, n.pos_time, true);
@@ -530,6 +637,8 @@ class Tracker extends EventTarget {
   /** Store history from another device, skipping what is already here. Returns how many were new. */
   async importHistory(positions, events) {
     if (!this.db) await this._open();
+    const now = (x) => (x && this.moved[x.node]?.to ? { ...x, node: this.idNow(x.node) } : x); // from a device that hasn't moved it yet
+    positions = positions.map(now); events = events.map(now);
     const count = { positions: 0, events: 0 };
     await new Promise((res, rej) => {
       const tx = this._tx(["positions", "events"], "readwrite");
@@ -580,17 +689,21 @@ class Tracker extends EventTarget {
   // ---- removed from the history: a wrong position, or an event it caused. What is removed is remembered, not erased. Otherwise
   // the family's other devices, which have it too, would send it back. It ages out with the rest of the history.
   isRemoved(what, x) {
-    if (what === "p") return !!this.removed.get(`p:${x.node}:${x.t}`)?.gone;
+    if (what === "p") {
+      if (this.removed.get(`p:${x.node}:${x.t}`)?.gone) return true;
+      for (const id in this.moved) if (this.removed.get(`p:${id}:${x.t}`)?.gone && this._same(id, x.node)) return true; // removed before it moved
+      return false;
+    }
     // Each device creates its own copy of an event, and their clocks can differ a little (as in importHistory).
-    for (const r of this.removed.values()) if (r.gone && r.kind === x.kind && r.node === x.node && Math.abs(r.t - x.t) <= 120) return true;
+    for (const r of this.removed.values()) if (r.gone && r.kind === x.kind && this._same(r.node, x.node) && Math.abs(r.t - x.t) <= 120) return true;
     return false;
   }
   /** what: "p" a position, "e" an event. gone false: undo. */
   async setRemoved(what, x, gone = true) {
     let r = { node: x.node, t: x.t, ...(what === "e" && { kind: x.kind }) };
-    // Undoing what another device removed: its time may differ.
-    const same = what === "e" && [...this.removed.values()].find((o) => o.kind === x.kind && o.node === x.node && Math.abs(o.t - x.t) <= 120);
-    if (same) r = { node: same.node, t: same.t, kind: same.kind };
+    // Undoing what another device removed: its time may differ. Or it was removed before the radio got its new ID.
+    const same = [...this.removed.values()].find((o) => o.kind === r.kind && this._same(o.node, x.node) && Math.abs(o.t - x.t) <= (what === "e" ? 120 : 0));
+    if (same) r = { node: same.node, t: same.t, ...(same.kind && { kind: same.kind }) };
     const before = this.removed.get(removalKey(r))?.u ?? 0;
     r = { ...r, gone, u: Math.max(Date.now(), before + 1) };
     this._mergeRemoved([r]);
@@ -613,7 +726,7 @@ class Tracker extends EventTarget {
   }
   async _applyRemoved(list) {
     if (list.some((x) => x.kind)) await this.reloadEvents();
-    const ids = [...new Set(list.filter((x) => !x.kind).map((x) => x.node))];
+    const ids = [...new Set(list.filter((x) => !x.kind).map((x) => this.idNow(x.node)))];
     for (const id of ids) {
       const n = this.nodes.get(id);
       this.recent.set(id, (this.recent.get(id) || []).filter((p) => !this.isRemoved("p", p)));
@@ -652,6 +765,10 @@ class Tracker extends EventTarget {
   /** viaGroup: another family's gateway heard it (group.js), which says nothing about our own gateway. */
   onPacket(pkt, { quiet = false } = {}) {
     if (!pkt || !pkt.from) return;
+    if (this.moved?.[pkt.from]?.to) { // late packets from before it got its new ID
+      if (pkt.type === "nodeinfo") return;
+      pkt = { ...pkt, from: this.idNow(pkt.from) };
+    }
     // Before the duplicate check: our gateway works even if a neighbour's copy got here first.
     if (!quiet && !pkt.viaGroup) this.heardSomething(this.node(pkt.from));
     if (pkt.id) {
