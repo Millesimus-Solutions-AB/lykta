@@ -64,7 +64,7 @@
 			if (!image) throw new Error("There is no Lykta firmware for this radio model yet.");
 			if (mqttRoot(conn) !== (app.profile as any)?.topic) throw new Error("This radio isn't set up as your family's home gateway. Do that first, under Radios.");
 			if (isOlder(release!.version, version)) throw new Error('This radio runs newer firmware than ours. Going back could upset its settings, so wait for the next Lykta version.');
-			radio = { id, name: conn.owner?.long_name || id, version, image };
+			radio = { id, name: app.radioName(conn), version, image };
 			if (version === release!.version) phase = 'current';
 			else if (!image.tested) phase = 'untested';
 			else await install();

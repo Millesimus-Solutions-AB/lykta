@@ -10,11 +10,12 @@
 
 	const ping = $derived(app.pingState(n.id));
 	const resting = $derived(!!ping && !ping.ready);
-	const label = $derived(resting ? t('You can ask again in a few minutes') : t('Ask for position now'));
+	const offline = $derived(app.status !== 'connected'); // stays in place, so that the row doesn't jump
+	const label = $derived(offline ? t('Not connected') : resting ? t('You can ask again in a few minutes') : t('Ask for position now'));
 </script>
 
-{#if app.canPing && !app.trips.shareOf(n.id)}
-	<Button {size} variant="outline" disabled={resting} onclick={() => app.ping(n.id)} aria-label={label} title={label}>
+{#if (app.canPing || offline) && !app.trips.shareOf(n.id)}
+	<Button {size} variant="outline" disabled={offline || resting} onclick={() => app.ping(n.id)} aria-label={label} title={label}>
 		<RefreshCw class={ping?.state === 'waiting' ? 'animate-spin' : ''} />
 	</Button>
 {/if}

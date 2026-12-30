@@ -188,8 +188,15 @@ class AppState {
 		const kids = this.trips.onMap;
 		return kids.length ? [...this.nodes, ...kids] : this.nodes;
 	}
+	/** What the family calls a radio we are connected to. The radio itself only has a neutral name (see neutralName). */
+	radioName(conn: any): string {
+		const id = M.nodeId(conn.myNum), n = this.tracker?.node(id, false);
+		return n?.alias || conn.owner?.long_name || id;
+	}
+
+	/** Goes by our own status, since a change in the connection's doesn't redraw anything. */
 	get canPing() {
-		return !!this.conn?.canPing;
+		return this.status === 'connected' && !!this.conn?.canPing;
 	}
 
 	/** "Where are you?" asked per tracker on this device: when, and when it was next heard from. */

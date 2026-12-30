@@ -89,7 +89,7 @@
 			const id = M.nodeId(conn.myNum), hw = conn.metadata?.hw;
 			const boards = F.boardsFor(offer, hw, conn.env);
 			if (!boards.length) throw new Error("Lykta can't update this radio model. Use Meshtastic's own web flasher.");
-			radio = { id, name: conn.owner?.long_name || id, hw, version: conn.metadata?.firmware ?? '', channels: channelsOf(conn), key: ownPublicKey(conn), battery: sendsBattery(conn), boards };
+			radio = { id, name: app.radioName(conn), hw, version: conn.metadata?.firmware ?? '', channels: channelsOf(conn), key: ownPublicKey(conn), battery: sendsBattery(conn), boards };
 			recordFirmware(id, radio.version, hw);
 			pickBoard(boards.length === 1 ? boards[0].board : '');
 			phase = 'choose';

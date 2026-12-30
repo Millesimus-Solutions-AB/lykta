@@ -13,7 +13,9 @@
 	import BatteryMedium from '@lucide/svelte/icons/battery-medium';
 	import Lightbulb from '@lucide/svelte/icons/lightbulb';
 	import MeshtasticDialog from './setup/MeshtasticDialog.svelte';
-	import StatusLightDialog from './setup/StatusLightDialog.svelte';
+	import RadioSettingDialog from './setup/RadioSettingDialog.svelte';
+	import { isNeutral } from '#lib/mesh/radio.js';
+	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import TrackerProfileDialog from './TrackerProfileDialog.svelte';
 	import { profileLabel } from '#lib/profiles.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
@@ -26,9 +28,16 @@
 	let profileFor = $state<string | null>(null);
 	const profileNode = $derived(app.nodes.find((n) => n.id === profileFor) ?? null);
 	let profileOpen = $state(false);
-	let lightFor = $state<string | null>(null);
-	const lightNode = $derived(app.nodes.find((n) => n.id === lightFor) ?? null);
-	let lightOpen = $state(false);
+	let settingFor = $state<string | null>(null);
+	const settingNode = $derived(app.nodes.find((n) => n.id === settingFor) ?? null);
+	let setting = $state<'light' | 'name'>('light');
+	let settingOpen = $state(false);
+	function openSetting(id: string, what: 'light' | 'name') {
+		menuFor = null;
+		settingFor = id;
+		setting = what;
+		settingOpen = true;
+	}
 	let updateOpen = $state(false);
 	let menuFor = $state<string | null>(null); // the radio whose menu is open. It closes when a window opens, or it would cover it
 	const list = $derived(
@@ -143,7 +152,10 @@
 							</span>
 						</Button>
 					{/if}
-					<Button variant="outline" size="sm" class="justify-start" onclick={() => { menuFor = null; lightFor = n.id; lightOpen = true; }}><Lightbulb />{t('Status light')}</Button>
+					<Button variant="outline" size="sm" class="justify-start" onclick={() => openSetting(n.id, 'light')}><Lightbulb />{t('Status light')}</Button>
+					{#if n.tracked && !n.is_gateway && !isNeutral(n.short_name)}
+						<Button variant="outline" size="sm" class="justify-start" onclick={() => openSetting(n.id, 'name')}><EyeOff />{t('Hide the name on the radio')}</Button>
+					{/if}
 					<Button variant="outline" size="sm" class="justify-start" onclick={() => { menuFor = null; updateOpen = true; }}><CircleArrowUp />{t('Update Meshtastic')}</Button>
 					<div class="grid gap-1.5">
 						<Label>{t('Display name')}</Label>
@@ -174,4 +186,4 @@
 {#if profileNode}<TrackerProfileDialog node={profileNode} bind:open={profileOpen} />{/if}
 
 <MeshtasticDialog bind:open={updateOpen} />
-{#if lightNode}<StatusLightDialog node={lightNode} bind:open={lightOpen} />{/if}
+{#if settingNode}<RadioSettingDialog node={settingNode} {setting} bind:open={settingOpen} />{/if}

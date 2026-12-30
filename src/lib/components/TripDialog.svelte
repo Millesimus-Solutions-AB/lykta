@@ -98,7 +98,7 @@
 			await conn.start();
 			await conn.ready();
 			const id = M.nodeId(conn.myNum);
-			if (id !== target.id) throw new Error(t('That is another radio ({id}), not {name}.', { id: conn.owner?.long_name || id, name: target.name }));
+			if (id !== target.id) throw new Error(t('That is another radio ({id}), not {name}.', { id: app.radioName(conn), name: target.name }));
 			const ch = p.channels.find((c: any) => c.key);
 			const family = { name: ch.name, psk: M.b64decode(ch.key) };
 			let steps: any, done: () => void;

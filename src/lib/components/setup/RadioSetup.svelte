@@ -4,6 +4,7 @@
 
 <script lang="ts">
 	/* Connect to one radio over Bluetooth or USB and configure it for the family. */
+	import { app } from '#lib/state.svelte.js';
 	import { BleConn, SerialConn } from '#lib/mesh/connections.js';
 	import { t, tb } from '#lib/i18n.svelte.js';
 	import { planFor, applyPlan, ownPublicKey, familyPin, statusLight } from '#lib/mesh/radio.js';
@@ -70,7 +71,7 @@
 			await conn.ready();
 			info = {
 				id: M.nodeId(conn.myNum),
-				current: conn.owner?.long_name || M.nodeId(conn.myNum),
+				current: app.radioName(conn),
 				firmware: conn.metadata?.firmware,
 				hasWifi: !!conn.metadata?.hasWifi,
 				hasEthernet: !!conn.metadata?.hasEthernet

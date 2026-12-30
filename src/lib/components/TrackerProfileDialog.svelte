@@ -45,7 +45,7 @@
 	const current = $derived(profileLabel(node?.profile));
 	const trusted = $derived<string[]>(node?.admin_keys ?? []);
 	// The app itself may already be connected to a radio over Bluetooth/USB: use that one.
-	const appRadio = $derived(app.conn?.myNum != null && app.conn?.config && app.conn?.canSend ? app.conn : null);
+	const appRadio = $derived(app.status === 'connected' && app.conn?.myNum != null && app.conn?.config && app.conn?.canSend ? app.conn : null);
 	const bleOk = BleConn.supported();
 	const usbOk = SerialConn.supported();
 	const notTrusted = $derived(!!(radio?.key && trusted.length && !trusted.includes(radio.key)));
@@ -77,7 +77,7 @@
 
 	function useRadio(c: any) {
 		conn = c;
-		radio = { id: M.nodeId(c.myNum), name: c.owner?.long_name || M.nodeId(c.myNum), key: ownPublicKey(c) };
+		radio = { id: M.nodeId(c.myNum), name: app.radioName(c), key: ownPublicKey(c) };
 		phase = 'ready';
 	}
 

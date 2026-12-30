@@ -21,7 +21,8 @@
 			const f: any = await (readFamily as any)(new SerialConn());
 			const site = { gateway: (await serverInfo())?.gateway?.address ?? GATEWAY_MQTT, host: location.hostname, broker: DEFAULT_BROKER };
 			if (await app.restoreFamily(f, (browserBroker as any)(f.gateway, site)))
-				toast.success(t('Your family is back'), { description: t('Save the setup link now, so you never need the cable again.') });
+				toast.success(t('Your family is back'), {
+					duration: 15000, description: t('Save the setup link now, so you never need the cable again. Trackers called Lykta and a code need their names again: the names were only in Lykta.') });
 		} catch (e: any) {
 			if (e?.name !== 'NotFoundError') error = t(e?.message || String(e)); // NotFoundError: closed the browser's list
 		}

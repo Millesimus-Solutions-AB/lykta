@@ -50,7 +50,7 @@
 		} else if (kind === 'radio') {
 			// A parent's own radio: trackers set up from now on (from this device) accept setting changes sent through it.
 			app.tracker.node(r.id);
-			app.tracker.edit(r.id, key);
+			app.tracker.edit(r.id, { alias: name.trim() || r.name, ...key });
 			if (r.publicKey) app.tracker.trustRadio({ id: r.id, name: r.name, key: r.publicKey });
 		} else {
 			const gw = app.tracker.node(r.id);

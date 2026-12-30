@@ -121,7 +121,7 @@
 			{/if}
 			<span>{t('Packets')}</span>
 			<span class="text-foreground">
-				{t('{n} yours', { n: app.stats.decoded })}{p?.kind === 'mqtt' || p?.kind === 'demo' ? ` · ${t('{n} from other families (unreadable, ignored)', { n: app.stats.foreign })}` : ''}
+				{t('{n} yours', { n: app.stats.decoded })}{p?.kind === 'mqtt' || p?.kind === 'demo' ? ` · ${t("{n} that Lykta can't read (ignored)", { n: app.stats.foreign })}` : ''}
 			</span>
 		</div>
 		{#if app.warning}

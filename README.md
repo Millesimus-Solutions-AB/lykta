@@ -173,7 +173,7 @@ Click **Set up my family** on the welcome screen. The guide takes about 10 minut
 1. **Family channel:** pick a name and region. A random 256-bit key is created on your device, and the server
    creates the family's broker account and private topic (`msh/fam/<random>`).
 2. **Trackers:** choose what it will track (person, pet, bike or something else), name it, and connect it over
-   Bluetooth or USB. The guide writes the name, family channel, LoRa settings,
+   Bluetooth or USB. The guide writes a neutral name (such as `Lykta 3f2a`), family channel, LoRa settings,
    the `TRACKER` role and a position profile:
    - *Battery saver* (default): broadcasts after 50 m of movement, at most once a minute, and every 10 minutes when
      still. The GPS rests up to 2 minutes between fixes.
@@ -271,6 +271,9 @@ Not yet tested with real radios: that the gateway accepts the request from the b
   nearby can't pair with a child's tracker using `123456` and read the channel key or change it. Every device with the
   family's setup link computes the same PIN (shown under **Settings → Radios**); nothing extra is stored or synced.
   Radios set up before this keep their old PIN until set up again.
+- **Names stay in Lykta:** Bluetooth shows a radio's short name to every phone nearby, so trackers and parents' radios get
+  a neutral one. The real name is synced encrypted between the family's devices. Trackers set up before this: the pencil
+  under **Radios → Hide the name on the radio**. A family restored from its gateway alone has to name its trackers again.
 - On ESP32 boards, turning on WiFi turns off Bluetooth. Use a dedicated board for the gateway.
 - A radio counts as stale after 15 minutes without a position.
 - **Firmware:** versions are recorded whenever a device talks to a radio directly. The Nodes tab flags radios older

@@ -4,7 +4,7 @@
  *
  * Meshtastic replaces a whole settings section (e.g. all of "LoRa") when you send it. To avoid wiping fields we
  * don't touch, we append our fields after the radio's current section bytes: in protobuf the last value wins. */
-import { PBW, F, pbDecode, b64encode, b64decode, channelSettings, loraSettings, randId, toRadio } from "./protocol.js";
+import { PBW, F, pbDecode, b64encode, b64decode, channelSettings, loraSettings, nodeId, randId, toRadio } from "./protocol.js";
 
 export const ROLE = { CLIENT: 0, CLIENT_MUTE: 1, ROUTER: 2, TRACKER: 5, ROUTER_LATE: 11 };
 /** Tracker profiles. GPS on-time is the biggest battery cost after the radio listening, so the profiles differ mostly in
@@ -156,6 +156,18 @@ export async function familyPin(psk) {
   return 100000 + ((((h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3]) >>> 0) % 900000);
 }
 
+/** What a tracker or a parent's radio is called on the radio itself. Bluetooth shows the short name to everyone nearby, so
+ * it says nothing about who carries it: the real name stays in Lykta. */
+export const neutralName = (id) => ({ long: `Lykta ${id.slice(-4)}`, short: id.slice(-4) });
+/** Is a radio's short name one of those? (Lykta used to write the first letters of the person's name, in capitals.) */
+export const isNeutral = (short) => /^[0-9a-f]{4}$/.test(short ?? "");
+
+/** The step that gives the connected radio its neutral name, for applyPlan. */
+export const planName = (conn) => {
+  const { long, short } = neutralName(nodeId(conn.myNum));
+  return [["Name", admin.setOwner(long, short)]];
+};
+
 /** Is the connected radio's blinking status light on? */
 export const statusLight = (conn) => !F.u32(pbDecode(conn.config?.[CFG.device] || new Uint8Array()), 12);
 
@@ -190,6 +202,7 @@ function checkMqttLimits(mqtt) {
 /**
  * Build the list of admin steps for one radio.
  * kind: "tracker" | "gateway" | "radio" (a parent's handheld: channel + radio settings only)
+ * name: only gateways are called this on the radio, the others get a neutral name.
  * light: the blinking status light on or off; leave out to keep it as it is.
  * fixedPosition: { lat, lon } for a gateway placed by hand (no GPS); null leaves its position settings alone.
  */
@@ -198,7 +211,7 @@ export async function planFor(conn, { kind, family, name, shortName, profile = "
   const curMod = (field) => conn.moduleConfig[field] || new Uint8Array();
   const steps = [];
   if (kind === "gateway" && mqtt) checkMqttLimits(mqtt);
-  if (name) steps.push(["Name", admin.setOwner(name, (shortName || name).slice(0, 4).toUpperCase())]);
+  if (name) steps.push(...(kind === "gateway" ? [["Name", admin.setOwner(name, (shortName || name).slice(0, 4).toUpperCase())]] : planName(conn)));
   // The gateway also passes requests from the family's devices (via the broker) down to the radios: "where are you?".
   steps.push(["Family channel", admin.setChannel(0, CHANNEL_ROLE.PRIMARY, channelSettings({ ...family, downlink: kind === "gateway" }))]);
   steps.push(["Radio region and speed", admin.setConfig(CFG.lora, concat(cur(CFG.lora), loraSettings(family)))]);

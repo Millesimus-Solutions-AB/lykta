@@ -290,7 +290,7 @@ export default {
 	Channels: 'Kanaler',
 	Packets: 'Paket',
 	'{n} yours': '{n} egna',
-	'{n} from other families (unreadable, ignored)': '{n} från andra familjer (oläsbara, ignoreras)',
+	"{n} that Lykta can't read (ignored)": '{n} som Lykta inte kan läsa (ignoreras)',
 	Radios: 'Radior',
 	'Add another tracker (a child, a pet, a bike…), replace the gateway, or give a parent a radio.':
 		'Lägg till en spårare (ett barn, ett husdjur, en cykel…), byt basstation eller ge en förälder en radio.',
@@ -421,8 +421,6 @@ export default {
 		'Det här kräver Chrome eller Edge på en dator.',
 	'Your family is back':
 		'Din familj är tillbaka',
-	'Save the setup link now, so you never need the cable again.':
-		'Spara inställningslänken nu, så behöver du aldrig sladden igen.',
 	'Save your way back in':
 		'Spara vägen tillbaka in',
 	'Lykta has no accounts. If you lose your devices, the setup link gets you back in. Keep it in a password manager: anyone who has it can follow your family.':
@@ -1086,4 +1084,10 @@ export default {
 		'Den nya versionen stängde av radions batterirapporter, och Lykta kunde inte slå på dem igen. Ställ in radion på nytt under Inställningar för att få tillbaka dem.',
 	"From version 2.8 a radio gets a new ID. Lykta moves its name and settings along if you update it from your family's Lykta. Going back to an older version later may mean setting it up again.":
 		'Från version 2.8 får en radio ett nytt ID. Lykta flyttar med dess namn och inställningar om du uppdaterar den från din familjs Lykta. Går du tillbaka till en äldre version senare kan den behöva ställas in på nytt.',
+	"Hide the name {name} on the radio": "Dölj namnet {name} på radion",
+	"Phones nearby can see the first letters of the name over Bluetooth. The radio gets a neutral name instead. In Lykta it's still called {name}.": "Mobiler i närheten kan se början av namnet via Bluetooth. Radion får ett neutralt namn i stället. I Lykta heter den fortfarande {name}.",
+	"Done. The name is no longer on the radio.": "Klart. Namnet finns inte längre på radion.",
+	"Hide the name": "Dölj namnet",
+	"Hide the name on the radio": "Dölj namnet på radion",
+	"Save the setup link now, so you never need the cable again. Trackers called Lykta and a code need their names again: the names were only in Lykta.": "Spara inställningslänken nu, så behöver du aldrig sladden igen. Spårare som heter Lykta och en kod behöver få sina namn igen, för namnen fanns bara i Lykta.",
 } as Record<string, string>;
