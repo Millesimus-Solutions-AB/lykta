@@ -18,7 +18,7 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { KINDS, KIND_LIST, kindOf } from '#lib/kinds.js';
 	import { isLykta } from '#lib/flash.js';
-	import { firmwareOf, latestFirmware, isOlder, shortVersion, FLASHER_URL } from '#lib/firmware.svelte.js';
+	import { firmwareOf, latestFirmware, canUpdate, shortVersion, FLASHER_URL } from '#lib/firmware.svelte.js';
 
 	let { onfollow }: { onfollow?: () => void } = $props();
 	let q = $state('');
@@ -38,7 +38,7 @@
 	const latest = $derived(latestFirmware()?.latest ?? null);
 	const outdated = (id: string) => {
 		const fw = firmwareOf(id);
-		return !!(fw && latest && !isLykta(fw.version) && isOlder(fw.version, latest)); // Lykta's own is updated under Settings → Group
+		return !!(fw && latest && !isLykta(fw.version) && canUpdate(fw, latest)); // Lykta's own is updated under Settings → Group
 	};
 	const outdatedCount = $derived(app.nodes.filter((n) => outdated(n.id)).length);
 </script>
@@ -135,8 +135,12 @@
 						</label>
 					{/if}
 					{#if n.tracked && !n.is_gateway}
-						<Button variant="outline" size="sm" class="justify-start" onclick={() => { profileFor = n.id; profileOpen = true; }}>
-							<BatteryMedium />{t('Battery and updates')}{#if profileLabel(n.profile)}<span class="text-muted-foreground ml-auto text-xs">{profileLabel(n.profile)}</span>{/if}
+						<Button variant="outline" size="sm" class="h-auto min-h-8 justify-start py-1.5 text-left whitespace-normal" onclick={() => { profileFor = n.id; profileOpen = true; }}>
+							<BatteryMedium />
+							<span class="grid min-w-0">
+								{t('Battery and updates')}
+								{#if profileLabel(n.profile)}<span class="text-muted-foreground text-xs font-normal">{profileLabel(n.profile)}</span>{/if}
+							</span>
 						</Button>
 					{/if}
 					<Button variant="outline" size="sm" class="justify-start" onclick={() => { lightFor = n.id; lightOpen = true; }}><Lightbulb />{t('Status light')}</Button>

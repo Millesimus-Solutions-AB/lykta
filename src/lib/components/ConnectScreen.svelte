@@ -226,13 +226,19 @@
 				</div>
 			{:else if mode === 'direct'}
 				<div class="grid gap-3">
-					<Button variant="outline" class="justify-start" disabled={busy || !BleConn.supported()} onclick={() => direct('ble')}>
-						<Bluetooth />Bluetooth
-						{#if !BleConn.supported()}<span class="text-muted-foreground ml-auto text-xs">{t('Chrome/Edge on Android or desktop')}</span>{/if}
+					<Button variant="outline" class="h-auto min-h-9 justify-start py-1.5 text-left whitespace-normal" disabled={busy || !BleConn.supported()} onclick={() => direct('ble')}>
+						<Bluetooth />
+						<span class="grid min-w-0">
+							Bluetooth
+							{#if !BleConn.supported()}<span class="text-muted-foreground text-xs font-normal">{t('Chrome/Edge on Android or desktop')}</span>{/if}
+						</span>
 					</Button>
-					<Button variant="outline" class="justify-start" disabled={busy || !SerialConn.supported()} onclick={() => direct('serial')}>
-						<Usb />{t('USB cable')}
-						{#if !SerialConn.supported()}<span class="text-muted-foreground ml-auto text-xs">{t('Chrome/Edge on desktop')}</span>{/if}
+					<Button variant="outline" class="h-auto min-h-9 justify-start py-1.5 text-left whitespace-normal" disabled={busy || !SerialConn.supported()} onclick={() => direct('serial')}>
+						<Usb />
+						<span class="grid min-w-0">
+							{t('USB cable')}
+							{#if !SerialConn.supported()}<span class="text-muted-foreground text-xs font-normal">{t('Chrome/Edge on desktop')}</span>{/if}
+						</span>
 					</Button>
 					<div class="flex gap-2">
 						<Input bind:value={httpUrl} class="flex-1" aria-label={t('Radio address')} />

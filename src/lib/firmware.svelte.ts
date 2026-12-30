@@ -31,6 +31,13 @@ export function isOlder(version: string, latest: string) {
 	const build = (v: string) => +(/lykta(\d+)/.exec(v)?.[1] ?? NaN);
 	return build(version) < build(latest); // false when either isn't Lykta's
 }
+/** Radios newer than the latest stable Meshtastic: the first version that is built for them (by hardware model). */
+const FIRST_BUILD: Record<number, string> = {
+	128: '2.8.0' // SenseCAP MeshTracker X1: ships with its maker's own 2.7.23, and there is no 2.7.26 for it
+};
+/** Whether there is a newer version that this radio can actually run. */
+export const canUpdate = (fw: RadioFirmware, latest: string) =>
+	isOlder(fw.version, latest) && !(fw.hw != null && FIRST_BUILD[fw.hw] && isOlder(latest, FIRST_BUILD[fw.hw]));
 export const shortVersion = (v: string) => parts(v).join('.') || v;
 
 type Latest = { latest: string | null; url: string | null; checkedAt: string | null };
