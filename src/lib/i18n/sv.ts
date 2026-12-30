@@ -357,6 +357,10 @@ export default {
 	connected: 'ansluten',
 	reconnecting: 'ansluter igen',
 	offline: 'offline',
+	'not connected': 'inte ansluten',
+	'This device has no contact with Lykta right now.': 'Den här enheten har ingen kontakt med Lykta just nu.',
+	"That doesn't mean anything is wrong with the trackers. You see their last known positions, and new ones appear by themselves when the connection is back. Check this device's internet.":
+		'Det betyder inte att något är fel med spårarna. Du ser deras senast kända positioner, och nya kommer av sig själva när anslutningen är tillbaka. Kontrollera enhetens internet.',
 	error: 'fel',
 	'Connection error': 'Anslutningsfel',
 	'Not allowed to read this topic': 'Ingen behörighet att läsa det här ämnet',

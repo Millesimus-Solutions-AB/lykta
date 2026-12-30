@@ -10,6 +10,7 @@
  "idle",
  "connecting",
  "connected",
+ "not connected",
  "reconnecting",
  "offline",
  "error",

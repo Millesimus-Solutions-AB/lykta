@@ -56,7 +56,7 @@
 	const KINDS: Record<string, string> = { home: 'Home', school: 'School', activity: 'Activity', other: 'Other' };
 	const TRAILS: Record<string, string> = { today: 'Trail: today', '3600': 'Trail: 1 hour', '0': 'No trail' };
 	const statusTone = $derived(
-		app.status === 'connected' ? 'bg-success' : app.status === 'error' || app.status === 'offline' ? 'bg-destructive' : 'bg-warning'
+		app.status === 'connected' ? 'bg-success' : app.problem || (app.profile?.kind !== 'mqtt' && (app.status === 'error' || app.status === 'offline')) ? 'bg-destructive' : 'bg-warning'
 	);
 	const lastDirect = $derived(app.ready && !app.profile ? app.lastDirect() : null);
 
@@ -149,7 +149,7 @@
 				<span class="font-semibold">Lykta</span>
 				<Badge variant="outline" class="ml-auto max-w-[55%] gap-1.5 truncate" title={t(app.statusDetail) || app.connLabel}>
 					<span class="size-2 shrink-0 rounded-full {statusTone}"></span>
-					<span class="truncate">{app.profile.kind === 'demo' ? t('Demo') : t(app.status)}</span>
+					<span class="truncate">{app.profile.kind === 'demo' ? t('Demo') : t(app.shownStatus)}</span>
 				</Badge>
 			</header>
 
@@ -160,6 +160,14 @@
 						<p class="min-w-0 break-words">
 							<span class="font-medium">{t('Not connected')}.</span>
 							{t(app.problem)}
+						</p>
+					</div>
+				{:else if app.lostContact}
+					<div class="bg-muted/40 text-muted-foreground mx-3 mt-3 flex items-start gap-2 rounded-xl border p-3 text-sm" role="status">
+						<CloudOff class="mt-0.5 size-4 shrink-0" />
+						<p>
+							<span class="text-foreground font-medium">{t('This device has no contact with Lykta right now.')}</span>
+							{t("That doesn't mean anything is wrong with the trackers. You see their last known positions, and new ones appear by themselves when the connection is back. Check this device's internet.")}
 						</p>
 					</div>
 				{/if}

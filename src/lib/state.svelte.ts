@@ -78,6 +78,15 @@ class AppState {
 	zones = $state.raw<any[]>([]);
 	events = $state.raw<any[]>([]);
 	now = $state(Date.now() / 1000);
+	/** Since when this device has been trying to reach the server while someone could see it (s). */
+	private downSince = $state(Date.now() / 1000);
+	/** No contact for long enough to say so. A phone drops the link while Lykta is in the background, so every opening
+	 * starts with a few seconds without one, and that shouldn't look like something is wrong. */
+	lostContact = $derived(this.profile?.kind === 'mqtt' && this.status !== 'connected' && this.now - this.downSince >= 15);
+	/** The status in words that stay the same while Lykta tries again and again. */
+	shownStatus = $derived(
+		this.profile?.kind !== 'mqtt' || this.status === 'connected' ? this.status : this.problem || this.lostContact ? 'not connected' : 'connecting'
+	);
 	followId = $state<string | null>(null);
 	selectedId = $state<string | null>(null);
 	addZoneMode = $state(false);
@@ -453,6 +462,9 @@ class AppState {
 
 	private listening = false;
 	async boot() {
+		document.addEventListener('visibilitychange', () => {
+			if (!document.hidden) this.now = this.downSince = Date.now() / 1000; // the time in the background doesn't count
+		});
 		forgetEndedTrips();
 		this.readGroupHash();
 		this.readTripHash();
@@ -527,7 +539,9 @@ class AppState {
 		else if (p.kind === 'serial') conn = new SerialConn();
 		else if (p.kind === 'http') conn = new HttpConn(p.url || '');
 		else conn = new DemoConn(tr, { home: t('Home'), bike: t('Cargo bike'), gateway: t('Home gateway') });
+		this.downSince = Date.now() / 1000;
 		conn.addEventListener('status', (e: any) => {
+			if (this.status === 'connected' && e.detail.status !== 'connected') this.downSince = Date.now() / 1000;
 			this.status = e.detail.status;
 			// The gateway watch only counts silence while this device could actually hear the broker.
 			this.listeningSince = e.detail.status === 'connected' ? Date.now() / 1000 : null;

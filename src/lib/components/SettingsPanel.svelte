@@ -112,7 +112,7 @@
 		<h4 class="font-semibold">{t('Connection')}</h4>
 		<div class="text-muted-foreground grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
 			<span>{t('Source')}</span><span class="text-foreground break-all">{app.connLabel}</span>
-			<span>{t('Status')}</span><span class="text-foreground">{t(app.status)}{app.statusDetail ? ` · ${t(app.statusDetail)}` : ''}</span>
+			<span>{t('Status')}</span><span class="text-foreground">{t(app.shownStatus)}{app.statusDetail ? ` · ${t(app.statusDetail)}` : ''}</span>
 			{#if p?.kind === 'mqtt'}
 				<span>{t('Channels')}</span><span class="text-foreground">{p.channels.map((c) => c.name).join(', ')}</span>
 			{/if}
