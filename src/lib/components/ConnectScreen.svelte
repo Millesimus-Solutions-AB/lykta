@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { app, savedFamilies, DEFAULT_BROKER, TOPIC_PREFIX } from '#lib/state.svelte.js';
+	import { app, familyInfo, DEFAULT_BROKER, TOPIC_PREFIX } from '#lib/state.svelte.js';
 	import * as M from '#lib/mesh/protocol.js';
 	import { t, tb, i18n, LANGS, type Lang } from '#lib/i18n.svelte.js';
 	import Languages from '@lucide/svelte/icons/languages';
@@ -31,7 +31,7 @@
 
 	let mode = $state<'home' | 'remote' | 'direct' | 'setup'>('home');
 	const draft = loadDraft();
-	const families = savedFamilies() as any[]; // left with "Disconnect"
+	const families = $derived(app.families); // left with "Disconnect"
 	let channelText = $state('');
 	let topic = $state('');
 	let broker = $state(DEFAULT_BROKER);
@@ -137,7 +137,7 @@
 						</button>
 					{/snippet}
 					{#each families as f (f.topic + f.broker)}
-						{@render choice(House, t('Back to {name}', { name: f.family?.name ?? f.channels?.[0]?.name ?? f.topic }), t('This family is still on this device.'), () => app.reopen(f), true)}
+						{@render choice(House, t('Back to {name}', { name: f.family?.name ?? f.channels?.[0]?.name ?? f.topic }), familyInfo(f).trackers.join(', ') || t('This family is still on this device.'), () => app.reopen(f), true)}
 					{/each}
 					{#if draft && draft.step > 0}
 						{@render choice(Sparkles, t('Continue setting up'), t('You were at step {n} of 4 for "{name}".', { n: draft.step + 1, name: draft.name }), () => (mode = 'setup'), !families.length)}

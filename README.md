@@ -207,6 +207,9 @@ There are no accounts, so the server can't reset anything. If every phone and co
   and the server login, and Lykta only reads them. Places, history and group membership aren't on the gateway: they
   come back from another family device, or have to be set again.
 
+One device can keep several families: open or paste another family's setup link, and switch under **Settings → Families on
+this device**. Lykta follows one at a time, so only the open family gives alerts.
+
 A family without a gateway only has the link. The gateway doesn't ask for a password over USB or on your own network,
 so keep it at home, and keep guests on a separate WiFi.
 

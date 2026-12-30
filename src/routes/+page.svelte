@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { app } from '#lib/state.svelte.js';
+	import { app, familyInfo } from '#lib/state.svelte.js';
 	import { t, tb } from '#lib/i18n.svelte.js';
 	import { when } from '#lib/format.js';
 	import { inHomeAssistant } from '#lib/site.svelte.js';
@@ -18,7 +18,7 @@
 	import TripDialog from '#lib/components/TripDialog.svelte';
 	import TripCard from '#lib/components/TripCard.svelte';
 	import GroupJoin from '#lib/components/GroupJoin.svelte';
-	import SetupReplace from '#lib/components/SetupReplace.svelte';
+	import SetupAdd from '#lib/components/SetupAdd.svelte';
 	import GettingStarted from '#lib/components/GettingStarted.svelte';
 	import SaveLinkReminder from '#lib/components/SaveLinkReminder.svelte';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
@@ -146,7 +146,8 @@
 				onpointercancel={sheetUp}
 			>
 				<span class="grid size-7 place-items-center rounded-md bg-[#e5484d] text-white"><RadioTower class="size-4" /></span>
-				<span class="font-semibold">Lykta</span>
+				<span class="shrink-0 font-semibold">Lykta</span>
+				{#if app.families.length > 1 && app.profile.kind === 'mqtt'}<span class="text-muted-foreground min-w-0 truncate text-sm">{familyInfo(app.profile).name}</span>{/if}
 				<Badge variant="outline" class="ml-auto max-w-[55%] gap-1.5 truncate" title={t(app.statusDetail) || app.connLabel}>
 					<span class="size-2 shrink-0 rounded-full {statusTone}"></span>
 					<span class="truncate">{app.profile.kind === 'demo' ? t('Demo') : t(app.shownStatus)}</span>
@@ -279,7 +280,7 @@
 	</Dialog.Content>
 </Dialog.Root>
 
-{#if app.ready}<GroupJoin /><TripDialog /><SetupReplace />{/if}
+{#if app.ready}<GroupJoin /><TripDialog /><SetupAdd />{/if}
 
 <Dialog.Root bind:open={zoneDlg}>
 	<Dialog.Content class="sm:max-w-sm">

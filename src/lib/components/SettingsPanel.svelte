@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { catchUpHours, groupsWork, mustPaste } from '#lib/site.svelte.js';
 	import CatchUpChoice from './CatchUpChoice.svelte';
-	import { app, savedFamilies } from '#lib/state.svelte.js';
+	import { app, familyInfo } from '#lib/state.svelte.js';
 	import { andList } from '#lib/format.js';
 	import { t, tb, i18n, LANGS, type Lang } from '#lib/i18n.svelte.js';
 	import { toast } from 'svelte-sonner';
@@ -27,6 +27,7 @@
 	import RadioTower from '@lucide/svelte/icons/radio-tower';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import AddRadioDialog from './setup/AddRadioDialog.svelte';
+	import FamilyList from './FamilyList.svelte';
 	import TripPanel from './TripPanel.svelte';
 	import GroupPanel from './GroupPanel.svelte';
 	import MeshtasticDialog from './setup/MeshtasticDialog.svelte';
@@ -102,12 +103,8 @@
 
 	let updateRadio = $state(false);
 	const demo = $derived(app.profile?.kind === 'demo');
-	/** Families left with "Disconnect": forgetting takes them too. */
-	const others = $derived.by(() => {
-		const now = app.profile as any;
-		if (!confirmForget || demo) return [];
-		return (savedFamilies() as any[]).filter((f) => f.topic !== now?.topic || f.broker !== now?.broker).map((f) => f.family?.name ?? f.channels?.[0]?.name ?? f.topic);
-	});
+	/** The other families on this device: they stay. */
+	const others = $derived(demo ? [] : app.families.map(familyInfo).filter((f) => f.id !== (p && familyInfo(p).id)).map((f) => f.name));
 </script>
 
 {#snippet advanced()}
@@ -294,6 +291,8 @@
 		</section>
 	{/if}
 
+	{#if p?.kind === 'mqtt' || app.families.length}<FamilyList />{/if}
+
 	{#if !install.installed && (install.canPrompt || install.isIOS)}
 		<section class="grid gap-2">
 			<h4 class="font-semibold">{t('Install on this phone')}</h4>
@@ -352,7 +351,7 @@
 <Dialog.Root bind:open={confirmForget}>
 	<Dialog.Content>
 		<Dialog.Header>
-			<Dialog.Title>{demo ? t('Delete the demo?') : t('Delete everything on this device?')}</Dialog.Title>
+			<Dialog.Title>{demo ? t('Delete the demo?') : others.length ? t('Delete {name} from this device?', { name: p ? familyInfo(p).name : '' }) : t('Delete everything on this device?')}</Dialog.Title>
 			<Dialog.Description>
 				{#if demo}
 					{t('Only the demo is deleted. A family of your own on this device is kept.')}
@@ -362,7 +361,7 @@
 			</Dialog.Description>
 		</Dialog.Header>
 		{#if others.length}
-			<p class="text-destructive text-sm font-medium">{t('This also deletes {names}, which you left earlier but is still on this device.', { names: andList(others) })}</p>
+			<p class="text-sm font-medium">{t('Stays on this device: {names}.', { names: andList(others) })}</p>
 		{/if}
 		<Dialog.Footer>
 			<Button variant="outline" onclick={() => (confirmForget = false)}>{t('Cancel')}</Button>

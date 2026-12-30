@@ -34,6 +34,16 @@ export function savedFamilies(): Profile[] {
 	const list: Profile[] = read(FAMILIES_KEY) ?? [], last = read(PROFILE_KEY);
 	return last?.kind === 'mqtt' ? [last, ...list.filter((f) => profileId(f) !== profileId(last))] : list;
 }
+/** What a family is called here, and whom it tracks: channel names are often the same. */
+export function familyInfo(p: any): { id: string; name: string; trackers: string[] } {
+	const id = profileId(p);
+	let nodes: any[] = [];
+	try { nodes = JSON.parse(localStorage.getItem(`lykta:${id}:nodes`) || '[]'); } catch { /* only the name, then */ }
+	return {
+		id, name: p.family?.name ?? p.channels?.[0]?.name ?? p.topic,
+		trackers: nodes.filter((n) => n.tracked && !n.is_gateway).map((n) => n.alias || n.long_name || n.id)
+	};
+}
 /** Tabs in the simple view (Nodes and History are detailed-only). */
 export const SIMPLE_TABS = ['activity', 'zones', 'settings'];
 
@@ -438,7 +448,27 @@ class AppState {
 	}
 
 	/** On page load: import a shared setup link, or resume the last remote/demo profile. */
-	/** A setup link for another family was opened on a device that already has one: waiting for a yes in SetupReplace. */
+	/** The families on this device, the open one first. Only that one is followed: the others give no alerts. */
+	families = $state.raw<any[]>([]);
+	async switchFamily(p: any) {
+		toast.dismiss(); // messages about the other family's trackers
+		this.alarms.clear();
+		this.ready = false; // not the start page while it opens
+		await this.reopen(p).finally(() => (this.ready = true));
+	}
+	/** Delete a family that isn't open from this device. */
+	removeFamily(p: any) {
+		this.forgetFamily(p);
+		this.families = savedFamilies();
+	}
+	/** Add a family from a pasted setup link, or the whole text of a backup file. Returns whether there was a link in it. */
+	addFamily(text: string) {
+		const m = text.match(/#(setup=[\w=-]+)/);
+		if (m) location.hash = m[1]; // read like an opened link
+		return !!m;
+	}
+
+	/** A setup link for another family was opened on a device that already has one: waiting for a yes in SetupAdd. */
 	pendingSetup = $state<Setup | null>(null);
 
 	/** A setup link in the address bar: take it out of there and use it. Returns whether it was. */
@@ -446,17 +476,16 @@ class AppState {
 		const m = location.hash.match(/setup=([^&]+)/);
 		if (!m) return false;
 		history.replaceState(null, '', location.pathname);
-		let s: Setup, saved: any = null;
+		let s: Setup;
 		try {
 			s = parseSetup(m[1]);
 		} catch {
 			toast.error(t('That setup link is invalid'));
 			return false;
 		}
-		try { saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null'); } catch { /* nothing to lose */ }
-		// The key of the family that is replaced is gone from this device, and there are no accounts to get it back from.
-		const keys = (p: any) => JSON.stringify(p.channels?.map((c: any) => c.key));
-		if (saved?.kind === 'mqtt' && (saved.topic !== s.p.topic || keys(saved) !== keys(s.p))) {
+		const known = savedFamilies() as any[], keys = (p: any) => JSON.stringify(p.channels?.map((c: any) => c.key));
+		// Ask first, also when a link would give a family another key: links come from outside.
+		if (known.length && !known.some((f) => f.topic === s.p.topic && keys(f) === keys(s.p))) {
 			this.pendingSetup = s;
 			return false;
 		}
@@ -465,11 +494,11 @@ class AppState {
 	}
 	async useSetup(s: Setup) {
 		this.pendingSetup = null;
-		let old: Profile | null = null;
-		try { old = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null'); } catch { /* nothing to delete */ }
 		if (!localStorage.getItem('lykta:view')) this.setView('simple');
-		await this.connect(s.p, s.zones);
-		if (old?.kind === 'mqtt' && profileId(old) !== profileId(s.p)) this.forgetFamily(old);
+		const known = (savedFamilies() as any[]).find((f) => profileId(f) === profileId(s.p));
+		toast.dismiss();
+		this.alarms.clear();
+		await this.connect({ ...(known?.family && { family: known.family }), ...s.p } as Profile, s.zones); // links don't hold the radio settings
 		this.markLinkSaved(); // whoever opened a link has one
 		toast.success(t('Setup imported'), { description: t('This device now follows {topic}', { topic: s.p.topic }) });
 	}
@@ -479,6 +508,7 @@ class AppState {
 		document.addEventListener('visibilitychange', () => {
 			if (!document.hidden) this.now = this.downSince = Date.now() / 1000; // the time in the background doesn't count
 		});
+		this.families = savedFamilies();
 		forgetEndedTrips();
 		this.readGroupHash();
 		this.readTripHash();
@@ -609,6 +639,7 @@ class AppState {
 			const known = savedFamilies(); // before the latest one is replaced
 			localStorage.setItem(FAMILIES_KEY, JSON.stringify(p.kind === 'mqtt' ? [p, ...known.filter((f) => profileId(f) !== profileId(p))] : known));
 			localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
+			this.families = savedFamilies();
 			this.refresh();
 		};
 		if (!direct) show();
@@ -673,20 +704,21 @@ class AppState {
 		else this.stopSync();
 	}
 
-	/** Everything about every family this browser has had (one may have been left without deleting), not only the last one.
-	 * Leaving the demo only deletes the demo. Choices like language stay. */
 	/** Delete what this device keeps about one family that it no longer follows. */
 	private forgetFamily(p: Extract<Profile, { kind: 'mqtt' }>) {
 		const id = profileId(p);
-		localStorage.setItem(FAMILIES_KEY, JSON.stringify(savedFamilies().filter((f) => profileId(f) !== id)));
+		const rest = savedFamilies().filter((f) => profileId(f) !== id);
+		try { if (profileId(JSON.parse(localStorage.getItem(PROFILE_KEY)!)) === id) localStorage.removeItem(PROFILE_KEY); } catch { /* none open */ }
+		localStorage.setItem(FAMILIES_KEY, JSON.stringify(rest));
 		for (const k of Object.keys(localStorage)) if (k.startsWith(`lykta:${id}:`)) localStorage.removeItem(k);
 		localStorage.removeItem(`lykta:gs-dismissed:${p.topic}`);
 		indexedDB.deleteDatabase(`lykta-${id}`); // open in another window: that one lets go of it (see 'forgotten')
 	}
 
+	/** The last family is gone: leave nothing behind, also not from families of older versions. Choices like language stay. */
 	private async forgetAll(demo: boolean) {
 		localStorage.removeItem(PROFILE_KEY);
-		if (demo) return;
+		if (demo || savedFamilies().length) return;
 		localStorage.removeItem(FAMILIES_KEY);
 		for (const k of Object.keys(localStorage)) if (/^lykta:[^:]+:/.test(k)) localStorage.removeItem(k);
 		const dbs = (await indexedDB.databases?.().catch(() => [])) ?? [];
@@ -694,7 +726,7 @@ class AppState {
 	}
 
 	async disconnect(forget: boolean) {
-		const demo = this.profile?.kind === 'demo';
+		const left = this.profile;
 		this.stopSync();
 		this.catchUp?.stop();
 		this.catchUp = null;
@@ -721,7 +753,10 @@ class AppState {
 		this.followId = null;
 		this.status = 'idle';
 		this.problem = '';
-		if (forget) await this.forgetAll(demo);
+		if (!forget) return;
+		if (left?.kind === 'mqtt') this.forgetFamily(left);
+		await this.forgetAll(left?.kind === 'demo');
+		this.families = savedFamilies();
 	}
 
 	refresh() {
