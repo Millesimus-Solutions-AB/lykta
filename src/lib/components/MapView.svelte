@@ -44,11 +44,6 @@
 		return icons.get(kind);
 	}
 
-	function midnight() {
-		const d = new Date();
-		d.setHours(0, 0, 0, 0);
-		return d.getTime() / 1000;
-	}
 
 	function trackedIcon(n: any) {
 		const age = app.now - (n.pos_time || 0), fresh = freshness(n, app.now), bg = shownColor(n, fresh);
@@ -177,18 +172,30 @@
 
 	const trailLine = (pts: any[]) => steadyTrail(pts, untrack(() => app.zones)).map((p: any) => [p.lat, p.lon]);
 
+	/** How far back the lines go, in seconds. 0: none (the simple view, unless switched on). */
+	const trailSpan = () => (app.simple ? (app.trails ? 86400 : 0) : Number(app.trail));
+	/** What has become too old disappears from the lines, also when nothing new comes in. */
+	function trimTrails() {
+		const t0 = Date.now() / 1000 - trailSpan();
+		for (const t of trails.values()) {
+			const old = t.pts.findIndex((p: any) => p.t >= t0);
+			if (old === 0 || !t.pts.length) continue;
+			t.pts.splice(0, old < 0 ? t.pts.length : old);
+			t.line.setLatLngs(trailLine(t.pts));
+		}
+	}
+
 	let trailLoad = 0;
 	async function loadTrails() {
 		if (!map || !app.tracker) return;
 		const load = ++trailLoad;
 		for (const t of trails.values()) t.line.remove();
 		trails.clear();
-		// Simple view: no trails unless asked for ("Show today's route" while following someone).
-		const simple = app.simple;
-		if (simple ? !app.routeId : app.trail === '0') return;
-		const t0 = simple || app.trail === 'today' ? midnight() : Date.now() / 1000 - 3600;
-		for (const n of simple ? app.tracked.filter((x) => x.id === app.routeId) : app.tracked) {
-			const pts = await app.tracker.track(n.id, t0, Date.now() / 1000 + 60);
+		const span = trailSpan();
+		if (!span) return;
+		const now = Date.now() / 1000;
+		for (const n of app.tracked) {
+			const pts = await app.tracker.track(n.id, now - span, now + 60);
 			if (load !== trailLoad || !map) return; // a newer one is drawing them
 			const line = L.polyline(trailLine(pts), { color: n.color, weight: 4, opacity: 0.7, lineJoin: 'round' }).addTo(map);
 			trails.set(n.id, { line, pts });
@@ -360,9 +367,13 @@
 		app.view;
 		app.historyRev;
 		app.zones; // drift inside a marked place isn't drawn
-		if (app.simple) app.routeId;
+		app.trails;
 		app.tracked.map((n) => n.id + n.color).join();
 		loadTrails();
+	});
+	$effect(() => {
+		Math.floor(app.now / 60);
+		untrack(trimTrails);
 	});
 	$effect(() => {
 		app.history;

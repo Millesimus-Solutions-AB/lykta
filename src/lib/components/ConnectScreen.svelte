@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { app, familyInfo, DEFAULT_BROKER, TOPIC_PREFIX } from '#lib/state.svelte.js';
+	import { app, familyInfo, pastedSetup, DEFAULT_BROKER, TOPIC_PREFIX } from '#lib/state.svelte.js';
 	import * as M from '#lib/mesh/protocol.js';
 	import { t, tb, i18n, LANGS, type Lang } from '#lib/i18n.svelte.js';
 	import Languages from '@lucide/svelte/icons/languages';
@@ -63,7 +63,7 @@
 		e.preventDefault();
 		error = '';
 		if (parsed?.setup) {
-			location.hash = channelText.match(/#(setup=[\w=-]+)/)![1]; // also from the whole text of the backup file
+			location.hash = pastedSetup(channelText)!; // also from the whole text of the backup file
 			app.ready = false;
 			await app.boot();
 			return;

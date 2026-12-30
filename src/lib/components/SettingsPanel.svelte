@@ -285,7 +285,7 @@
 		<section class="grid gap-2">
 			<h4 class="font-semibold">{t('Add another phone or computer')}</h4>
 			<p class="text-muted-foreground text-xs">
-				{t("A link that sets up a partner's phone with the same channel, topic and places. It contains your channel key, so only share it privately. The key is in the part after #, which browsers never send to the server.")}
+				{t("A link that sets up a partner's phone for your family. Your places follow when you both have Lykta open. It contains your channel key, so only share it privately. The key is in the part after #, which browsers never send to the server.")}
 			</p>
 			<Button variant="outline" onclick={openShare}><QrCode />{t('Share setup link')}</Button>
 		</section>

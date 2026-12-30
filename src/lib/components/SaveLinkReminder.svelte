@@ -11,7 +11,7 @@
 
 	async function copy() {
 		try {
-			await navigator.clipboard.writeText(app.shareLink()!);
+			await navigator.clipboard.writeText(app.shareLink(true)!);
 			app.markLinkSaved();
 			toast.success(t('Setup link copied'), { description: t('Paste it into your password manager now.') });
 		} catch {
@@ -19,7 +19,7 @@
 		}
 	}
 	function download() {
-		downloadText('lykta-setup-link.txt', linkFileText(app.shareLink()!));
+		downloadText('lykta-setup-link.txt', linkFileText(app.shareLink(true)!));
 		app.markLinkSaved();
 	}
 </script>

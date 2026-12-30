@@ -54,7 +54,7 @@
 	}
 
 	const KINDS: Record<string, string> = { home: 'Home', school: 'School', activity: 'Activity', other: 'Other' };
-	const TRAILS: Record<string, string> = { today: 'Trail: today', '3600': 'Trail: 1 hour', '0': 'No trail' };
+	const TRAILS: Record<string, string> = { '86400': 'Trail: 24 hours', '3600': 'Trail: 1 hour', '0': 'No trail' };
 	const statusTone = $derived(
 		app.status === 'connected' ? 'bg-success' : app.problem || (app.profile?.kind !== 'mqtt' && (app.status === 'error' || app.status === 'offline')) ? 'bg-destructive' : 'bg-warning'
 	);
@@ -242,15 +242,15 @@
 						<LocateFixed /><span class="truncate">{t('Following {name}', { name: app.mapNodes.find((n) => n.id === app.followId)?.name ?? '' })}</span>
 					</Button>
 				{/if}
-				{#if app.simple && (app.routeId || app.followId)}
+				{#if app.simple && app.tracked.length}
 					<Button
 						size="sm"
-						variant="secondary"
+						variant={app.trails ? 'default' : 'secondary'}
 						class="border shadow-md"
-						aria-pressed={!!app.routeId}
-						onclick={() => (app.routeId = app.routeId ? null : app.followId)}
+						aria-pressed={app.trails}
+						onclick={() => app.setTrails(!app.trails)}
 					>
-						<Route />{app.routeId ? t("Hide today's route") : t("Show today's route")}
+						<Route />{t('Trails, 24 h')}
 					</Button>
 				{/if}
 				<Button size="sm" variant="secondary" class="border shadow-md" onclick={() => map?.fitAll()}><Maximize />{t('All')}</Button>

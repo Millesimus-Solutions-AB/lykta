@@ -412,7 +412,7 @@ Each phone or computer picks its own view in **Settings → View on this device*
 |---|---|---|
 | Cards | Name, how fresh, and one line: *"At School since 08:02"*, *"On the way to School"* with a progress bar and *"Arrives around 08:14"* | Also speed, heading, distance, battery, signal, satellites and *"learned from N trips"* |
 | Warnings | Silent tracker, battery below 20 % (with the percentage), movement alarm, home gateway offline | All of them, including poor GPS precision, battery forecast and charge reminders |
-| Map | Only the trackers you follow. Today's route only when you tap *Show today's route* | Every radio, with trails for the last hour or today |
+| Map | Only the trackers you follow. Lines for the last 24 hours when you switch on *Trails, 24 h* | Every radio, with trails for the last hour or 24 hours |
 | Tabs | Activity, Places, Settings | Also Nodes and History |
 | Activity | Arrivals, departures, messages and warnings | Also radios coming online |
 | Settings | View, notifications, sharing the setup link, install. *More settings* opens the rest in place | Everything at once: also connection, radios, sync, trip learning, disconnecting and debug |

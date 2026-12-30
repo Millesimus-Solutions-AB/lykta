@@ -11,7 +11,9 @@ import { MqttConn, BleConn, SerialConn, HttpConn, DemoConn } from './mesh/connec
 import * as M from './mesh/protocol.js';
 import { t } from './i18n.svelte.js';
 import { eventText } from './format.js';
-import { DEFAULT_BROKER, brokerForLink, knownBroker, linkBase, reachableBroker } from './site.svelte.js';
+import { steadyTrail } from './mesh/trail.js';
+import { packLink, unpackLink } from './setup-link.js';
+import { DEFAULT_BROKER, brokerAt, brokerForLink, knownBroker, linkBase, reachableBroker } from './site.svelte.js';
 
 export type Channel = { name: string; key: string | null; hash: number; isDefaultKey: boolean };
 export type GroupLink = { b: string; t: string; u: string; p: string; k: string };
@@ -47,14 +49,24 @@ export function familyInfo(p: any): { id: string; name: string; trackers: string
 /** Tabs in the simple view (Nodes and History are detailed-only). */
 export const SIMPLE_TABS = ['activity', 'zones', 'settings'];
 
-/** The link that sets up another device: channel key, server, login and places. The key stays in the part after #. */
-export function setupLink(p: { broker: string; topic: string; username?: string; password?: string; channels: any[] }, zones: any[] = []) {
+/** The link that sets up another device: channel key, server and login. The key stays in the part after #. With places it is
+ * several times longer. Without them, a new device gets them from the family's sync. */
+export function setupLink(p: { broker: string; topic: string; username?: string; password?: string; channels: any[]; region?: number; preset?: number; channelNum?: number; family?: any }, zones: any[] = []) {
+	const base = linkBase(), broker = brokerForLink(p.broker), r = p.family ?? p;
 	const s = {
-		b: brokerForLink(p.broker), t: p.topic, u: p.username, p: p.password,
+		b: broker, t: p.topic, u: p.username, p: p.password,
 		ch: p.channels.filter((c) => c.key).map((c) => ({ n: c.name, k: c.key })),
-		z: zones.map(({ id, name, kind, lat, lon, radius, u }) => ({ id, name, kind, lat, lon, radius, u }))
+		...(r.region && { f: { region: r.region, preset: r.preset ?? 0, channelNum: r.channelNum ?? 0 } })
 	};
-	return `${linkBase()}#setup=${M.b64encode(new TextEncoder().encode(JSON.stringify(s)), true)}`;
+	if (!zones.length) return `${base}#setup=${packLink({ ...s, b: broker === brokerAt(base) ? null : broker })}`;
+	const z = zones.map(({ id, name, kind, lat, lon, radius, u }) => ({ id, name, kind, lat, lon, radius, u }));
+	return `${base}#setup=${M.b64encode(new TextEncoder().encode(JSON.stringify({ ...s, z })), true)}`;
+}
+/** What to put after # to open a setup link found in a pasted text (a link, or a whole backup file). A short link doesn't name
+ * its server when that is where it leads, so its address comes along. Null: no link in there. */
+export function pastedSetup(text: string): string | null {
+	const m = text.match(/(https?:\/\/[^\s#]+)?#(setup=[\w=-]+)/);
+	return m && `${m[2]}${m[1] ? `&at=${encodeURIComponent(m[1])}` : ''}`;
 }
 
 function profileId(p: Profile) {
@@ -63,17 +75,20 @@ function profileId(p: Profile) {
 	return 'radio';
 }
 
+const DAY = 86400;
 type Setup = { p: Extract<Profile, { kind: 'mqtt' }>; zones: any[] };
 /** What a setup link holds. Links come from outside, so nothing in one is trusted to be right. Throws if it can't be used. */
-function parseSetup(b64: string): Setup {
-	const s = JSON.parse(new TextDecoder().decode(M.b64decode(b64)));
+function parseSetup(b64: string, at?: string): Setup {
+	const s = unpackLink(b64);
 	const text = (x: unknown) => typeof x === 'string' && x.length > 0 && x.length < 300;
-	const broker = knownBroker(s.b);
+	const broker = knownBroker(s.b ?? (at && new URL(at).origin !== location.origin ? brokerAt(at) : DEFAULT_BROKER));
 	if (!text(broker) || !/^wss?:\/\//.test(broker) || !text(s.t) || /[#+]/.test(s.t) || !Array.isArray(s.ch) || !s.ch.length) throw new Error('invalid');
 	const zones = (Array.isArray(s.z) ? s.z : []).filter((z: any) =>
 		z && typeof z.name === 'string' && Math.abs(z.lat) <= 90 && Math.abs(z.lon) <= 180 && (z.radius == null || (z.radius > 0 && z.radius < 100_000)));
+	const small = (x: unknown) => Number.isInteger(x) && (x as number) >= 0 && (x as number) < 65536;
+	const f = s.f && small(s.f.region) && small(s.f.preset) && small(s.f.channelNum) ? { region: s.f.region, preset: s.f.preset, channelNum: s.f.channelNum } : null;
 	return {
-		p: { kind: 'mqtt', broker, topic: s.t, username: s.u, password: s.p, channels: s.ch.map((c: any) => M.makeChannel(c.n, M.b64decode(c.k))) },
+		p: { kind: 'mqtt', broker, topic: s.t, username: s.u, password: s.p, channels: s.ch.map((c: any) => M.makeChannel(c.n, M.b64decode(c.k))), ...(f && { family: f }) } as any,
 		zones
 	};
 }
@@ -104,7 +119,19 @@ class AppState {
 	tab = $state('activity');
 	/** Phones: how far the bottom sheet is pulled up (map, half or full screen). */
 	sheet = $state<'peek' | 'half' | 'full'>('half');
-	trail = $state<'today' | '3600' | '0'>('today');
+	/** Detailed view: how many seconds back the lines on the map go. */
+	trail = $state<'86400' | '3600' | '0'>('86400');
+	/** Simple view: lines for the last 24 hours. Off until switched on, and remembered on this device. */
+	trails = $state(typeof localStorage !== 'undefined' && localStorage.getItem('lykta:trails') === '1');
+	async setTrails(on: boolean) {
+		this.trails = on;
+		try { localStorage.setItem('lykta:trails', on ? '1' : '0'); } catch {}
+		if (!on) return;
+		// Nothing is drawn for someone who hasn't moved: say so, or the button seems broken.
+		const tr = this.tracker, now = Date.now() / 1000;
+		const all = await Promise.all(this.tracked.map((n) => tr.track(n.id, now - DAY, now + 60)));
+		if (this.tracker === tr && this.trails && !all.some((p: any[]) => steadyTrail(p, this.zones).length > 1)) toast(t('No movements in the last 24 hours'));
+	}
 	/** Debug setting (Settings → Debug, detailed view): the measured coverage map. Per device. */
 	coverage = $state(typeof localStorage !== 'undefined' && localStorage.getItem('lykta:coverage') === '1');
 	setCoverage(on: boolean) {
@@ -463,9 +490,9 @@ class AppState {
 	}
 	/** Add a family from a pasted setup link, or the whole text of a backup file. Returns whether there was a link in it. */
 	addFamily(text: string) {
-		const m = text.match(/#(setup=[\w=-]+)/);
-		if (m) location.hash = m[1]; // read like an opened link
-		return !!m;
+		const hash = pastedSetup(text);
+		if (hash) location.hash = hash; // read like an opened link
+		return !!hash;
 	}
 
 	/** A setup link for another family was opened on a device that already has one: waiting for a yes in SetupAdd. */
@@ -473,12 +500,12 @@ class AppState {
 
 	/** A setup link in the address bar: take it out of there and use it. Returns whether it was. */
 	private async readSetupHash() {
-		const m = location.hash.match(/setup=([^&]+)/);
+		const m = location.hash.match(/setup=([^&]+)/), at = location.hash.match(/&at=([^&]+)/)?.[1] ?? '';
 		if (!m) return false;
 		history.replaceState(null, '', location.pathname);
 		let s: Setup;
 		try {
-			s = parseSetup(m[1]);
+			s = parseSetup(m[1], decodeURIComponent(at));
 		} catch {
 			toast.error(t('That setup link is invalid'));
 			return false;
@@ -812,11 +839,7 @@ class AppState {
 		return typeof matchMedia !== 'undefined' && matchMedia('(max-width: 767px)').matches;
 	}
 
-	/** Simple view: today's route for the followed tracker is only drawn when asked for. */
-	routeId = $state<string | null>(null);
-
 	follow(id: string | null) {
-		if (id && id !== this.routeId) this.routeId = null;
 		this.followId = id;
 		if (id && this.isPhone) this.sheet = 'peek'; // show the map
 		const n = this.mapNodes.find((x) => x.id === id);
@@ -875,10 +898,11 @@ class AppState {
 		return true;
 	}
 
-	shareLink(): string | null {
+	/** places: in the link itself. For a family's own way back in, when no other device may be left to get them from. */
+	shareLink(places = !this.syncEnabled): string | null {
 		const p = this.profile;
 		if (!p || p.kind !== 'mqtt') return null;
-		return setupLink(p, this.zones);
+		return setupLink(p, places ? this.zones : []);
 	}
 
 	/** The time of a position just put back (undo): the slider goes to it, so pressing Remove again takes the same one. */

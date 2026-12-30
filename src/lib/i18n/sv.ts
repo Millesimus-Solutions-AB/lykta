@@ -186,9 +186,9 @@ export default {
 	'Radios are reporting in. Open the **list of radios** and star your trackers to follow them.': 'Era radior har kontakt. Öppna **listan över radior** och stjärnmärk spårarna för att följa dem.',
 	'Waiting for the first packet from your radios…': 'Väntar på det första meddelandet från era radior…',
 	'Following {name}': 'Följer {name}',
-	"Show today's route": 'Visa dagens väg',
-	"Hide today's route": 'Dölj dagens väg',
-	'Trail: today': 'Spår: idag',
+	'Trails, 24 h': 'Spår, 24 tim',
+	'No movements in the last 24 hours': 'Ingen har rört sig det senaste dygnet',
+	'Trail: 24 hours': 'Spår: 24 timmar',
 	'Trail: 1 hour': 'Spår: 1 timme',
 	'No trail': 'Inget spår',
 	'Click on the map to place it': 'Klicka på kartan för att placera den',
@@ -296,8 +296,8 @@ export default {
 		'Lägg till en spårare (ett barn, ett husdjur, en cykel…), byt basstation eller ge en förälder en radio.',
 	'Set up another radio': 'Ställ in en radio till',
 	'Add another phone or computer': 'Lägg till en telefon eller dator',
-	"A link that sets up a partner's phone with the same channel, topic and places. It contains your channel key, so only share it privately. The key is in the part after #, which browsers never send to the server.":
-		'En länk som ställer in en partners telefon med samma kanal, ämne och platser. Den innehåller er kanalnyckel, så dela den bara privat. Nyckeln står efter #, och den delen skickar webbläsare aldrig till servern.',
+	"A link that sets up a partner's phone for your family. Your places follow when you both have Lykta open. It contains your channel key, so only share it privately. The key is in the part after #, which browsers never send to the server.":
+		'En länk som ställer in en partners telefon för er familj. Era platser följer med när ni båda har Lykta öppet. Den innehåller er kanalnyckel, så dela den bara privat. Nyckeln står efter #, och den delen skickar webbläsare aldrig till servern.',
 	'Share setup link': 'Dela inställningslänk',
 	'Sync between your devices': 'Synka mellan era enheter',
 	"Share places, names and the last 14 days of history with your family's other phones and computers":

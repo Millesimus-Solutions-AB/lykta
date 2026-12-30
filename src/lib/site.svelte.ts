@@ -28,6 +28,9 @@ export const mustPaste = () => inHomeAssistant && !publicSite;
 /** What links to this Lykta start with. */
 export const linkBase = () => (inHomeAssistant && publicSite ? `${publicSite}/` : `${here!.origin}${here!.pathname}`);
 
+/** The broker on the server a page address belongs to. */
+export const brokerAt = (page: string) => `${page.replace(/^http/, 'ws').replace(/[^/]*$/, '')}mqtt`;
+
 /** Addresses inside Home Assistant differ between devices and installations, so they always mean "this server". */
 export const knownBroker = (broker: string) => (broker?.includes(HA_PATH) ? DEFAULT_BROKER : broker);
 /** The address to put in a link for another device. */
