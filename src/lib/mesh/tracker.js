@@ -155,7 +155,10 @@ class Tracker extends EventTarget {
   async init() {
     await this._open().catch((e) => console.warn("history:", e?.message));
     const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(this.key(k))) ?? d; } catch { return d; } };
-    for (const n of ls("nodes", [])) this.nodes.set(n.id, n);
+    for (const n of ls("nodes", [])) {
+      if (n.zone != null) n.zone_since ??= n.pos_time; // missing after the first moves to a new ID (moveNode)
+      this.nodes.set(n.id, n);
+    }
     this.zones = ls("zones", []);
     this.group = ls("group", null); // { link, u }: the group of families we share gateways with (link null: left it)
     this.shares = ls("shares", {}); // trackers shared with a trip, and the gateway lent to one (trips.svelte.ts)
@@ -333,7 +336,7 @@ class Tracker extends EventTarget {
     if (a.is_gateway) b.is_gateway = true;
     for (const k of ["long_name", "short_name", "hw"]) b[k] ??= a[k];
     if (b.lat == null && a.lat != null) // until it reports under the new one
-      for (const k of ["lat", "lon", "alt", "pos_time", "precision_bits", "zone", "battery", "last_heard"]) if (a[k] !== undefined) b[k] = a[k];
+      for (const k of ["lat", "lon", "alt", "pos_time", "precision_bits", "zone", "zone_since", "trip_from", "trip_start", "battery", "last_heard"]) if (a[k] !== undefined) b[k] = a[k];
     this.edit(to, patch);
     this.edit(from, { tracked: false, guard: false, search: null, alias: oldName });
     return true;
