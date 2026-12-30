@@ -6,7 +6,7 @@
 // profile sends less often) and at least every few minutes when still. Each tracker's own rhythm is measured from
 // its history. A longer silence means packets were lost, so the squares along that stretch
 // (a straight line between the two positions either side of the gap) get the packets that should have arrived.
-import { haversine } from '#lib/mesh/tracker.js';
+import { haversine } from '#lib/mesh/geo.js';
 
 /** SNR below which Long Fast (SF11) can no longer decode a packet. */
 export const SNR_LIMIT = -17.5;

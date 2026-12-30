@@ -1,32 +1,30 @@
 <script lang="ts">
+	/* Settings: language, view, radios, other devices, families, groups, trips and sync. */
 	import { catchUpHours, groupsWork, mustPaste } from '#lib/site.svelte.js';
 	import CatchUpChoice from './CatchUpChoice.svelte';
 	import { app, familyInfo } from '#lib/state.svelte.js';
-	import { andList } from '#lib/format.js';
 	import { t, tb, i18n, LANGS, type Lang } from '#lib/i18n.svelte.js';
-	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
 	import { Separator } from '#lib/components/ui/separator/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Alert from '#lib/components/ui/alert/index.js';
-	import Share2 from '@lucide/svelte/icons/share-2';
 	import Unplug from '@lucide/svelte/icons/unplug';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import RadioIcon from '@lucide/svelte/icons/radio';
-	import Copy from '@lucide/svelte/icons/copy';
 	import QrCode from '@lucide/svelte/icons/qr-code';
-	import QRCode from 'qrcode';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import { ago } from '#lib/format.js';
+	import { ago, andList } from '#lib/format.js';
 	import { install } from '#lib/install.svelte.js';
 	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import Share from '@lucide/svelte/icons/share';
 	import RadioTower from '@lucide/svelte/icons/radio-tower';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import AddRadioDialog from './setup/AddRadioDialog.svelte';
+	import ShareLinkDialog from './ShareLinkDialog.svelte';
+	import ViewChoice from './ViewChoice.svelte';
 	import FamilyList from './FamilyList.svelte';
 	import TripPanel from './TripPanel.svelte';
 	import GroupPanel from './GroupPanel.svelte';
@@ -43,7 +41,7 @@
 	// Radios: the family's Bluetooth PIN (derived from the channel key) and the radios trusted on this device.
 	let pin = $state<number | null>(null);
 	$effect(() => {
-		const ch = (p as any)?.kind === 'mqtt' ? (p as any).channels.find((c: any) => c.key) : null;
+		const ch = app.familyChannel;
 		pin = null;
 		if (ch) familyPin(M.b64decode(ch.key)).then((v: number) => (pin = v));
 	});
@@ -59,42 +57,10 @@
 
 	let shareOpen = $state(false);
 	let shareUrl = $state('');
-	let shareQr = $state('');
 
-	async function openShare() {
-		const link = app.shareLink();
-		if (!link) return;
-		shareUrl = link;
-		shareQr = '';
-		shareOpen = true;
-		try {
-			shareQr = await QRCode.toDataURL(link, { margin: 2, width: 320, errorCorrectionLevel: 'L' });
-		} catch {
-			shareQr = '';
-		}
-	}
-	async function copyLink() {
-		try {
-			await navigator.clipboard.writeText(shareUrl);
-			app.markLinkSaved();
-			toast.success(t('Setup link copied'), { description: t('Send it privately: it contains your channel key.') });
-		} catch {
-			toast.error(t("Couldn't copy the link"));
-		}
-	}
-	async function nativeShare() {
-		try {
-			await navigator.share({ title: t('Lykta setup'), url: shareUrl });
-			app.markLinkSaved();
-		} catch {
-			/* share sheet dismissed */
-		}
-	}
-	function closeShare(o: boolean) {
-		if (!o) {
-			shareUrl = '';
-			shareQr = '';
-		}
+	function openShare() {
+		shareUrl = app.shareLink() ?? '';
+		shareOpen = !!shareUrl;
 	}
 	async function toggleNotify(on: boolean) {
 		if (on) await app.enableNotifications();
@@ -255,19 +221,7 @@
 
 	<section class="grid gap-2">
 		<h4 class="font-semibold">{t('View on this device')}</h4>
-		<div class="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1" role="radiogroup" aria-label={t('View')}>
-			{#each [['simple', 'Simple', 'Where everyone is, and when they arrive'], ['detailed', 'Detailed', 'Also battery, signal, radios and history']] as [v, label, hint]}
-				<button
-					role="radio"
-					aria-checked={app.view === v}
-					class="rounded-md px-3 py-2 text-left transition-colors {app.view === v ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}"
-					onclick={() => app.setView(v as 'simple' | 'detailed')}
-				>
-					<span class="block font-medium">{t(label)}</span>
-					<span class="block text-xs leading-snug opacity-80">{t(hint)}</span>
-				</button>
-			{/each}
-		</div>
+		<ViewChoice value={app.view} onPick={(view) => app.setView(view)} />
 		<p class="text-muted-foreground text-xs">{t('Only changes what this phone or computer shows. Other devices keep their own choice.')}</p>
 	</section>
 
@@ -370,37 +324,21 @@
 	</Dialog.Content>
 </Dialog.Root>
 
-<Dialog.Root bind:open={shareOpen} onOpenChange={closeShare}>
-	<Dialog.Content class="sm:max-w-sm">
-		<Dialog.Header>
-			<Dialog.Title>{t('Add another phone or computer')}</Dialog.Title>
-			<Dialog.Description>
-				{#if mustPaste()}
-					{t('Copy the link and send it privately. On the other device, open Lykta in Home Assistant, choose "My family is already set up" and paste it. Anyone who has the link can see where your trackers are.')}
-				{:else}
-					{t("Scan with the other phone's camera to open Lykta with your family's setup. Anyone who scans this can see where your trackers are, so only show it to people you trust.")}
-				{/if}
-			</Dialog.Description>
-		</Dialog.Header>
-		<div class="flex justify-center">
-			{#if mustPaste()}
-				<!-- a QR code would open an address that only works inside Home Assistant -->
-			{:else if shareQr}
-				<img src={shareQr} alt={t("QR code with your family's setup link")} class="size-64 rounded-lg bg-white p-1" />
-			{:else if shareUrl}
-				<div class="text-muted-foreground flex size-64 items-center justify-center text-center text-xs">
-					{t('The setup is too large for a QR code. Copy the link instead.')}
-				</div>
-			{/if}
-		</div>
-		<Dialog.Footer class="gap-2 sm:justify-center">
-			<Button variant="outline" onclick={copyLink}><Copy />{t('Copy link')}</Button>
-			{#if typeof navigator !== 'undefined' && 'share' in navigator}
-				<Button variant="outline" onclick={nativeShare}><Share2 />{t('Share…')}</Button>
-			{/if}
-		</Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
+<!-- Inside Home Assistant, a QR code would open an address that only works there. -->
+<ShareLinkDialog
+	bind:open={shareOpen}
+	link={shareUrl}
+	title={t('Add another phone or computer')}
+	description={mustPaste()
+		? t('Copy the link and send it privately. On the other device, open Lykta in Home Assistant, choose "My family is already set up" and paste it. Anyone who has the link can see where your trackers are.')
+		: t("Scan with the other phone's camera to open Lykta with your family's setup. Anyone who scans this can see where your trackers are, so only show it to people you trust.")}
+	qrLabel={t("QR code with your family's setup link")}
+	showQr={!mustPaste()}
+	copied={t('Setup link copied')}
+	copiedHint={t('Send it privately: it contains your channel key.')}
+	shareTitle={t('Lykta setup')}
+	onShared={() => app.markLinkSaved()}
+/>
 
 <AddRadioDialog bind:open={addRadio} />
 

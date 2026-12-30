@@ -1,22 +1,18 @@
 /* Radio firmware tracking. A radio's firmware version is only known when this device talks to it directly
  * (setup guide, "Connect to a radio nearby"): the mesh itself doesn't broadcast it. Kept per device in localStorage. */
+import { getJson } from './browser.js';
+import { readJson } from './mesh/util.js';
+
 const KEY = 'lykta:radio-firmware';
 export const FLASHER_URL = 'https://flasher.meshtastic.org/';
 
 export type RadioFirmware = { version: string; hw?: number; seenAt: number };
 
-function readAll(): Record<string, RadioFirmware> {
-	try {
-		return JSON.parse(localStorage.getItem(KEY) || '{}');
-	} catch {
-		return {};
-	}
-}
-let known = $state<Record<string, RadioFirmware>>(typeof localStorage === 'undefined' ? {} : readAll());
+let known = $state<Record<string, RadioFirmware>>(readJson(KEY, {}));
 
 export function recordFirmware(id: string, version: string | undefined, hw?: number) {
 	if (!id || !version) return;
-	known = { ...readAll(), [id]: { version, hw, seenAt: Date.now() } };
+	known = { ...readJson(KEY, {}), [id]: { version, hw, seenAt: Date.now() } };
 	localStorage.setItem(KEY, JSON.stringify(known));
 }
 export const firmwareOf = (id: string): RadioFirmware | undefined => known[id];
@@ -47,10 +43,7 @@ let asked = false;
 export function latestFirmware(): Latest | null {
 	if (!asked && typeof fetch !== 'undefined') {
 		asked = true;
-		fetch('api/firmware')
-			.then((r) => (r.ok && (r.headers.get('content-type') || '').includes('json') ? r.json() : null))
-			.then((j) => (latest = j?.latest ? j : null))
-			.catch(() => {});
+		void getJson('api/firmware').then((j) => (latest = j?.latest ? j : null));
 	}
 	return latest;
 }

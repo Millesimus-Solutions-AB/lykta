@@ -13,6 +13,8 @@
  * exchange always stops once both sides have the same.
  */
 
+import { openBytes, sealBytes, sleep } from "./util.js";
+
 const SYNC_DAYS = 14;
 const HELLO_EVERY_MS = 30 * 60_000;
 const MAX_CHUNK = 10_000; // bytes after compression; the broker accepts up to 16 KB per message
@@ -75,23 +77,15 @@ class Sync extends EventTarget {
 
   emit() { this.dispatchEvent(new CustomEvent("change", { detail: this.status })); }
 
-  // ---- crypto envelope: [version 1][iv 12][AES-GCM(gzip(JSON))], with the message kind as associated data
+  // ---- sealed messages: AES-GCM(gzip(JSON)), with the message kind as context
   async seal(kind, obj) {
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const body = await gzip(enc.encode(JSON.stringify(obj)));
-    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(kind) }, this.key, body));
-    const out = new Uint8Array(13 + ct.length);
-    out[0] = 1; out.set(iv, 1); out.set(ct, 13);
-    return out;
+    return sealBytes(this.key, kind, await gzip(enc.encode(JSON.stringify(obj))));
   }
+  /** Null if it was sealed with another key (an old family key) or tampered with. */
   async open(kind, bytes) {
-    if (bytes.length < 30 || bytes[0] !== 1) return null;
-    try {
-      const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(1, 13), additionalData: enc.encode(kind) }, this.key, bytes.slice(13));
-      return JSON.parse(dec.decode(await gunzip(new Uint8Array(pt))));
-    } catch {
-      return null; // other key (old family key) or tampered: ignore
-    }
+    const opened = await openBytes(this.key, kind, bytes);
+    if (!opened) return null;
+    try { return JSON.parse(dec.decode(await gunzip(opened))); } catch { return null; }
   }
   async send(kind, obj, opts) {
     if (this.stopped || this.conn.status !== "connected") return;
@@ -153,7 +147,7 @@ class Sync extends EventTarget {
     }
     if (!give.length && !want.length) { this.lastSync = Date.now(); return; }
     // Several devices may answer the same hello; a random pause spreads them out (duplicates are ignored anyway).
-    await new Promise((r) => setTimeout(r, 300 + Math.random() * 2000));
+    await sleep(300 + Math.random() * 2000);
     if (give.length) await this.sendHistory(give);
     if (want.length) await this.hello(); // they have more for some hours: our hello makes them send it
   }
@@ -166,7 +160,7 @@ class Sync extends EventTarget {
       if (!pos.length && !ev.length) return;
       await this.send("data", { pos, ev });
       pos = []; ev = []; size = 0;
-      await new Promise((r) => setTimeout(r, 120));
+      await sleep(120);
     };
     // ~35 bytes per position after gzip; estimate on the raw JSON at roughly 1:3.
     for (const p of positions) { pos.push(p); size += JSON.stringify(p).length / 3; if (size > MAX_CHUNK) await flush(); }
@@ -175,4 +169,4 @@ class Sync extends EventTarget {
   }
 }
 
-export { Sync, SYNC_DAYS };
+export { Sync };

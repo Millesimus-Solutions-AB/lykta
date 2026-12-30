@@ -1,4 +1,5 @@
 <script lang="ts">
+	/* All radios Lykta has heard: which to track, their names, colours and settings. */
 	import { app } from '#lib/state.svelte.js';
 	import { t } from '#lib/i18n.svelte.js';
 	import { ago } from '#lib/format.js';

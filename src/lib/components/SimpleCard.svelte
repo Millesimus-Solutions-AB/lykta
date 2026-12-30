@@ -3,10 +3,11 @@
 	 * Warnings only when they matter (no recent position, low battery, movement alarm). */
 	import { app } from '#lib/state.svelte.js';
 	import { t, tb } from '#lib/i18n.svelte.js';
-	import { ago, clock, when, dur, freshness, movement, shownColor, textOn, quietText, oldFixText } from '#lib/format.js';
+	import { ago, clock, when, dur, freshness, movement, quietText, oldFixText } from '#lib/format.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Progress } from '#lib/components/ui/progress/index.js';
-	import { KINDS, kindOf } from '#lib/kinds.js';
+	import MovementAlarm from '#lib/components/MovementAlarm.svelte';
+	import TrackerFace from '#lib/components/TrackerFace.svelte';
 	import PingButton from '#lib/components/PingButton.svelte';
 	import PingNote from '#lib/components/PingNote.svelte';
 	import TripNote from '#lib/components/TripNote.svelte';
@@ -19,11 +20,9 @@
 	import BatteryLow from '@lucide/svelte/icons/battery-low';
 	import History from '@lucide/svelte/icons/history';
 	import WifiOff from '@lucide/svelte/icons/wifi-off';
-	import Siren from '@lucide/svelte/icons/siren';
 
 	let { n }: { n: any } = $props();
 
-	const kind = $derived(KINDS[kindOf(n)]);
 	const fresh = $derived(freshness(n, app.now));
 	const following = $derived(app.followId === n.id);
 	const trip = $derived(n.trip);
@@ -49,18 +48,7 @@
 	style={following ? `--tw-ring-color:${n.color}` : ''}
 >
 	<div class="flex items-center gap-3.5">
-		<button
-			class="grid size-14 shrink-0 place-items-center rounded-full text-lg font-bold shadow"
-			style="background:{shownColor(n, fresh)};color:{textOn(shownColor(n, fresh))}"
-			onclick={() => app.follow(n.id)}
-			aria-label={t('Show {name} on the map', { name: n.name })}
-		>
-			{#if kindOf(n) === 'person'}
-				{[...(n.alias || n.short_name || n.name)].slice(0, 2).join('').toUpperCase()}
-			{:else}
-				<kind.icon class="size-6" />
-			{/if}
-		</button>
+		<TrackerFace {n} class="size-14 text-lg" iconClass="size-6" />
 		<div class="min-w-0 flex-1">
 			<div class="flex items-baseline justify-between gap-2">
 				<h3 class="truncate text-lg font-semibold">{n.name}</h3>
@@ -97,15 +85,7 @@
 		</div>
 	{/if}
 
-	{#if n.guard_alarm}
-		<div class="border-destructive/40 bg-destructive/10 mt-3.5 grid gap-2 rounded-xl border p-3 text-sm">
-			<p class="text-destructive flex items-center gap-1.5 font-medium"><Siren class="size-4 shrink-0" />{t('{name} started moving {time}', { name: n.name, time: when(n.guard_alarm) })}</p>
-			<div class="flex flex-wrap gap-1.5">
-				<Button size="sm" onclick={() => app.follow(n.id)}><LocateFixed />{t('Follow it')}</Button>
-				<Button size="sm" variant="outline" onclick={() => app.tracker.edit(n.id, { guard: true })}>{t("It's fine, watch it here")}</Button>
-			</div>
-		</div>
-	{/if}
+	{#if n.guard_alarm}<MovementAlarm {n} />{/if}
 
 	{#if lowBattery && fresh !== 'stale'}
 		<p class="text-warning mt-3 flex items-center gap-1.5 text-sm">

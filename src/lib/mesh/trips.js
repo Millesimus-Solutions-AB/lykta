@@ -6,12 +6,7 @@
  * next to the history and used to guess where a tracker is going and how long that usually takes.
  */
 
-const EARTH_R = 6371008.8;
-const rad = (d) => (d * Math.PI) / 180;
-export function haversine(lat1, lon1, lat2, lon2) {
-  const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 + Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lon2 - lon1) / 2) ** 2;
-  return 2 * EARTH_R * Math.asin(Math.min(1, Math.sqrt(a)));
-}
+import { haversine } from "./geo.js";
 
 const MIN_TRIP_S = 60;          // shorter: GPS wandering across two neighbouring places
 const MAX_TRIP_S = 3 * 3600;    // longer: not one trip (a day out, or a gap in reception)

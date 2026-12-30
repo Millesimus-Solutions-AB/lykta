@@ -1,25 +1,15 @@
 // @ts-nocheck
 /* Lykta tracking logic: nodes, zones, trips, ETA, alerts. All data stays in this browser.
  * Positions and events live in IndexedDB; nodes, zones and settings in localStorage. */
+import { bearing, haversine } from "./geo.js";
 import { parseGroupLink } from "./group.js";
 import { HEARTBEAT_S, everySecs, longestGap } from "./radio.js";
+import { readJson } from "./util.js";
 import { deriveTrips, usualDestination, usualTrip, progressAlong } from "./trips.js";
 
-const EARTH_R = 6371008.8;
 const PALETTE = ["#e5484d", "#3e63dd", "#30a46c", "#f76b15", "#8e4ec6", "#12a594", "#d6409f", "#c99a00"];
 const GUARD_M = 60; // GPS wanders 10–30 m even when still: alert beyond this
 
-function haversine(lat1, lon1, lat2, lon2) {
-  const r = Math.PI / 180, p1 = lat1 * r, p2 = lat2 * r, dp = p2 - p1, dl = (lon2 - lon1) * r;
-  const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
-  return 2 * EARTH_R * Math.asin(Math.sqrt(a));
-}
-function bearing(lat1, lon1, lat2, lon2) {
-  const r = Math.PI / 180, p1 = lat1 * r, p2 = lat2 * r, dl = (lon2 - lon1) * r;
-  const x = Math.sin(dl) * Math.cos(p2);
-  const y = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
-  return (Math.atan2(x, y) / r + 360) % 360;
-}
 /** Something removed from the history: a position, or with kind an event. */
 const isRemoval = (x) => !!x && typeof x.node === "string" && x.node.length < 20 && Number.isFinite(x.t) && Number.isFinite(x.u)
   && (x.kind == null || (typeof x.kind === "string" && x.kind.length < 20));
@@ -157,7 +147,7 @@ class Tracker extends EventTarget {
 
   async init() {
     await this._open().catch((e) => console.warn("history:", e?.message));
-    const ls = (k, d) => { try { return JSON.parse(localStorage.getItem(this.key(k))) ?? d; } catch { return d; } };
+    const ls = (k, d) => readJson(this.key(k), d);
     this.moved = Object.fromEntries(Object.entries(ls("moved", {})).filter(([id, m]) => isMove(id, m)));
     for (const n of ls("nodes", [])) {
       if (n.zone != null) n.zone_since ??= n.pos_time; // missing after the first moves to a new ID (moveNode)
@@ -171,9 +161,7 @@ class Tracker extends EventTarget {
     // A move that was interrupted (Lykta was closed): finish it before the history is shown.
     if (this.db && localStorage.getItem(this.key("moving"))) await this._moveRows().catch((e) => console.warn("history:", e?.message));
     if (this.db) {
-      const tx = this._tx("events");
-      const all = await reqP(tx.objectStore("events").index("t").getAll(IDBKeyRange.lowerBound(Date.now() / 1000 - 7 * 86400)));
-      this.events = all.filter((e) => !this.isRemoved("e", e)).slice(-200).reverse();
+      await this.reloadEvents();
       const since = Date.now() / 1000 - 900;
       const pts = await reqP(this._tx("positions").objectStore("positions").index("t").getAll(IDBKeyRange.lowerBound(since)));
       for (const p of pts) if (!this.isRemoved("p", p)) this._remember(p.node, p);
@@ -191,7 +179,7 @@ class Tracker extends EventTarget {
   /** Lykta may be open in several windows of the same browser. They share this storage, so take in what another window
    * changed (places, names) before writing or sharing ours; otherwise an old window would undo it. */
   _mergeStored() {
-    const ls = (k) => { try { return JSON.parse(localStorage.getItem(this.key(k))) ?? []; } catch { return []; } };
+    const ls = (k) => readJson(this.key(k), []);
     const nodes = {};
     for (const n of ls("nodes")) if (n.su) nodes[n.id] = { ...n, tracked: !!n.tracked, u: n.su };
     this.mergeSyncState({ zones: ls("zones"), tombs: ls("zone-tombs"), nodes, removed: ls("removed"), moved: ls("moved") });
@@ -211,17 +199,17 @@ class Tracker extends EventTarget {
     }, 300);
   }
 
+  /** Delete what is older than we keep history. */
   async prune() {
-    const cutoff = Date.now() / 1000 - this.opts.keepDays * 86400;
-    for (const s of ["positions", "events"]) {
-      const tx = this._tx(s, "readwrite");
-      const r = tx.objectStore(s).index("t").openCursor(IDBKeyRange.upperBound(cutoff));
-      r.onsuccess = () => { const c = r.result; if (c) { c.delete(); c.continue(); } };
-    }
+    const deleteBefore = (store, index, days) => {
+      const cutoff = Date.now() / 1000 - days * 86400;
+      const request = this._tx(store, "readwrite").objectStore(store).index(index).openCursor(IDBKeyRange.upperBound(cutoff));
+      request.onsuccess = () => { const row = request.result; if (row) { row.delete(); row.continue(); } };
+    };
+    deleteBefore("positions", "t", this.opts.keepDays);
+    deleteBefore("events", "t", this.opts.keepDays);
     // Trips are small and summarise routines, so they are kept longer than raw positions.
-    const tx = this._tx("trips", "readwrite");
-    const r = tx.objectStore("trips").index("start").openCursor(IDBKeyRange.upperBound(Date.now() / 1000 - this.opts.tripDays * 86400));
-    r.onsuccess = () => { const c = r.result; if (c) { c.delete(); c.continue(); } };
+    deleteBefore("trips", "start", this.opts.tripDays);
   }
 
   // ---- usual trips (learned on this device from its history; never synced or sent anywhere)
@@ -305,7 +293,7 @@ class Tracker extends EventTarget {
    * Kept on this device only and added only from a radio connected here (its key read from the radio itself), never
    * from synced data or mesh packets: anyone with the family channel key can send those. */
   trustedRadios() {
-    try { return JSON.parse(localStorage.getItem(this.key("trusted-radios")) || "[]"); } catch { return []; }
+    return readJson(this.key("trusted-radios"), []);
   }
   trustRadio({ id, name, key }) {
     const list = this.trustedRadios().filter((r) => r.id !== id && r.key !== key);
@@ -1145,4 +1133,4 @@ class Tracker extends EventTarget {
   }
 }
 
-export { Tracker, GUARD_M, haversine, bearing, precisionM, fmtDur, PALETTE };
+export { Tracker, PALETTE };

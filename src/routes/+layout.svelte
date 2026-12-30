@@ -1,4 +1,5 @@
 <script lang="ts">
+	/* Around every page: colours, messages at the edge of the screen and automatic updates. */
 	import './layout.css';
 	import favicon from '#lib/assets/favicon.svg';
 	import { ModeWatcher } from 'mode-watcher';

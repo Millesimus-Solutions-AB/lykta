@@ -1,6 +1,7 @@
 <script lang="ts">
 	/* One setting on a radio, by connecting to it: its blinking status light, or a neutral name instead of a person's. */
 	import { app } from '#lib/state.svelte.js';
+	import { radioError } from '#lib/browser.js';
 	import { t } from '#lib/i18n.svelte.js';
 	import * as M from '#lib/mesh/protocol.js';
 	import { BleConn, SerialConn } from '#lib/mesh/connections.js';
@@ -63,7 +64,7 @@
 		} catch (e: any) {
 			await close();
 			phase = 'idle';
-			error = e?.name === 'NotFoundError' ? '' : t(e?.message || String(e)); // NotFoundError = picker closed
+			error = t(radioError(e));
 		}
 	}
 

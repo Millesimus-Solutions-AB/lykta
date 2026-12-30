@@ -1,4 +1,5 @@
 <script lang="ts">
+	/* The start page: set up a family, open one that exists, connect to a radio, or try the demo. */
 	import { app, familyInfo, pastedSetup, DEFAULT_BROKER, TOPIC_PREFIX } from '#lib/state.svelte.js';
 	import * as M from '#lib/mesh/protocol.js';
 	import { t, tb, i18n, LANGS, type Lang } from '#lib/i18n.svelte.js';

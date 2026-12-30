@@ -5,7 +5,7 @@
 	import { onMount, onDestroy, untrack, mount, unmount, flushSync } from 'svelte';
 	import { app } from '#lib/state.svelte.js';
 	import { t, i18n } from '#lib/i18n.svelte.js';
-	import { ago, freshness, shownColor, textOn } from '#lib/format.js';
+	import { ago, freshness, shownColor, textOn, initials } from '#lib/format.js';
 	import { steadyTrail } from '#lib/mesh/trail.js';
 	import { buildCoverage, classify, median, reliability, samples, confidence, FEW_SAMPLES, COVERAGE_COLORS, type CoverageCell, type CoverageClass } from '#lib/coverage.js';
 	import X from '@lucide/svelte/icons/x';
@@ -28,12 +28,12 @@
 
 	const ZONE_COLORS: Record<string, string> = { home: '#30a46c', school: '#3e63dd', activity: '#f76b15', other: '#71717a' };
 	const esc = (s: string) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-	const initials = (n: any) => esc([...(n.alias || n.short_name || n.long_name || n.id)].slice(0, 2).join('').toUpperCase());
+	const nodeInitials = (n: any) => esc(initials(n.alias || n.short_name || n.long_name || n.id));
 	// People get their initials, pets and things the same icon as on their card (the colour still tells them apart).
 	const icons = new Map<string, string>();
 	function badge(n: any) {
 		const kind = kindOf(n);
-		if (kind === 'person') return initials(n);
+		if (kind === 'person') return nodeInitials(n);
 		if (!icons.has(kind)) {
 			const target = document.createElement('div');
 			const c = mount(KINDS[kind].icon, { target, props: { size: 22, strokeWidth: 2.5 } });
@@ -43,7 +43,6 @@
 		}
 		return icons.get(kind);
 	}
-
 
 	function trackedIcon(n: any) {
 		const age = app.now - (n.pos_time || 0), fresh = freshness(n, app.now), bg = shownColor(n, fresh);

@@ -4,6 +4,8 @@ import * as M from './mesh/protocol.js';
 import { t } from './i18n.svelte.js';
 import type { Kind } from './kinds.js';
 import { setServer } from './site.svelte.js';
+import { getJson } from './browser.js';
+import { readJson } from './mesh/util.js';
 import { toast } from 'svelte-sonner';
 import { app, DEFAULT_BROKER, TOPIC_PREFIX, setupLink, type GroupLink } from './state.svelte.js';
 
@@ -15,29 +17,27 @@ export type ServerInfo = { site?: string | null; groups?: boolean; catchUp?: { h
 let infoPromise: Promise<ServerInfo | null> | null = null;
 /** What the hosting server offers (null when the app is served without the Lykta server, e.g. in development). */
 export function serverInfo(): Promise<ServerInfo | null> {
-	infoPromise ??= fetch('api/info', { headers: { accept: 'application/json' } })
-		.then((r) => (r.ok && (r.headers.get('content-type') || '').includes('json') ? r.json() : null))
-		.then((i) => (setServer(i), i))
-		.catch(() => null);
+	infoPromise ??= getJson('api/info').then((i) => (setServer(i), i));
 	return infoPromise;
 }
 
-/** Ask the server for a broker account for a new family. Returns its topic and login. */
-/** A new family account. On larger installations the server also says which broker the family lives on. */
-export async function registerFamily(): Promise<{
-	topic: string; username: string; password: string;
-	broker?: string; gateway?: { address: string; tls: boolean } | null;
-}> {
-	const r = await fetch('api/families', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+/** Ask the server to make something. Throws with its reason if it says no. */
+async function create(path: string, details: object) {
+	const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(details) });
 	const body = await r.json().catch(() => ({}));
 	if (!r.ok) throw new Error(body.error || `The server said no (${r.status})`);
 	return body;
 }
+/** A new family account, with its topic and login. On larger installations the server also says which broker the family lives on. */
+export async function registerFamily(): Promise<{
+	topic: string; username: string; password: string;
+	broker?: string; gateway?: { address: string; tls: boolean } | null;
+}> {
+	return create('api/families', {});
+}
 /** A new group on the family's server. Its key is made here and only ever travels in the group link. */
 export async function registerGroup(broker: string): Promise<GroupLink> {
-	const r = await fetch('api/groups', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ broker }) });
-	const body = await r.json().catch(() => ({}));
-	if (!r.ok) throw new Error(body.error || `The server said no (${r.status})`);
+	const body = await create('api/groups', { broker });
 	return { b: body.broker || DEFAULT_BROKER, t: body.topic, u: body.username, p: body.password, k: M.b64encode(M.randomPsk()) };
 }
 /** Make a group and join it. False when it didn't work (the family has then been told why). */
@@ -130,14 +130,20 @@ export function newDraft(): FamilyDraft {
 }
 
 export function loadDraft(): FamilyDraft | null {
-	try {
-		return JSON.parse(localStorage.getItem(KEY) || 'null');
-	} catch {
-		return null;
-	}
+	return readJson(KEY);
 }
 export const saveDraft = (d: FamilyDraft) => localStorage.setItem(KEY, JSON.stringify(d));
 export const clearDraft = () => localStorage.removeItem(KEY);
+
+/** The open family's channel and radio settings, for setting up a radio by hand. Null without a family channel. */
+export function openFamilyOpts(region?: number) {
+	const channel = app.familyChannel, saved = (app.profile as any)?.family;
+	if (!channel) return null;
+	return {
+		name: channel.name, psk: M.b64decode(channel.key) as Uint8Array,
+		region: region ?? saved?.region ?? guessRegion(), preset: saved?.preset ?? 0, channelNum: saved?.channelNum ?? 0
+	};
+}
 
 /** Options for the protocol/radio builders. Channel names are limited to 11 bytes by Meshtastic. */
 export function familyOpts(d: Pick<FamilyDraft, 'name' | 'psk' | 'region' | 'preset' | 'channelNum'>) {
@@ -145,14 +151,6 @@ export function familyOpts(d: Pick<FamilyDraft, 'name' | 'psk' | 'region' | 'pre
 }
 
 export const channelLink = (d: FamilyDraft) => M.channelUrl(familyOpts(d));
-
-export function downloadText(name: string, text: string) {
-	const a = document.createElement('a');
-	a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-	a.download = name;
-	a.click();
-	URL.revokeObjectURL(a.href);
-}
 
 /** Restoring: "My family is already set up" takes the link, or the whole text of this file. */
 export const linkFileText = (link: string) =>

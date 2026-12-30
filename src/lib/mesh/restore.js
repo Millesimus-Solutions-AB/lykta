@@ -6,7 +6,7 @@ import * as M from "./protocol.js";
 const MQTT = 1, LORA = 6, ROLE_TRACKER = 5;
 
 /** The family a connected gateway belongs to. Throws with a text for the user if the radio isn't a Lykta gateway. */
-export function familyFromRadio(conn, nodes = []) {
+function familyFromRadio(conn, nodes = []) {
   const { F } = M;
   const primary = conn.channelsSeen.filter((c) => c.index === 0).at(-1);
   const settings = primary?.settings && M.pbDecode(primary.settings);

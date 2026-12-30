@@ -1,4 +1,5 @@
 <script lang="ts">
+	/* The family's places, such as home and school: add, change and delete them. */
 	import { app } from '#lib/state.svelte.js';
 	import { t } from '#lib/i18n.svelte.js';
 	import { toast } from 'svelte-sonner';

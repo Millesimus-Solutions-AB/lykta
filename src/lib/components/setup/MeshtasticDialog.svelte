@@ -2,6 +2,9 @@
 	/* Update a radio to standard Meshtastic over USB, with the steps of Meshtastic's own web flasher. */
 	import { onDestroy, untrack } from 'svelte';
 	import { app } from '#lib/state.svelte.js';
+	import { radioError, saveFile } from '#lib/browser.js';
+	import { sleep } from '#lib/mesh/util.js';
+	import BootButtonHelp from './BootButtonHelp.svelte';
 	import { t } from '#lib/i18n.svelte.js';
 	import * as M from '#lib/mesh/protocol.js';
 	import { SerialConn } from '#lib/mesh/connections.js';
@@ -97,7 +100,7 @@
 			await conn?.stop();
 			conn = null;
 			phase = 'idle';
-			if (e?.name !== 'NotFoundError') error = e?.message || String(e); // NotFoundError: the list was closed
+			error = radioError(e);
 		}
 	}
 
@@ -115,7 +118,7 @@
 			} else {
 				program = await F.uf2File(version, device!);
 				await conn.write(adminToRadio(conn.myNum, admin.enterDfu()));
-				await new Promise((r) => setTimeout(r, 1500));
+				await sleep(1500);
 				await conn.stop();
 				conn = null;
 				phase = 'drive';
@@ -173,19 +176,13 @@
 		}
 	}
 	/** Meshtastic's own way: save the file and copy it to the drive by hand. */
-	function saveFile() {
-		const a = document.createElement('a');
-		a.href = URL.createObjectURL(new Blob([program!]));
-		a.download = F.uf2Name(version, device!);
-		a.click();
-		setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
-	}
+	const saveProgram = () => saveFile(F.uf2Name(version, device!), program! as BlobPart);
 
 	/** The radio must come back with the new version, and with its channels. */
 	async function check() {
 		phase = 'checking';
 		for (let i = 0; i < 6; i++) {
-			await new Promise((r) => setTimeout(r, 6000));
+			await sleep(6000);
 			// A radio that has been a drive comes back as a new device, already allowed since before.
 			const ports: any[] = await (navigator as any).serial.getPorts();
 			for (const p of new Set([port, ...ports])) {
@@ -288,13 +285,7 @@
 			{/if}
 		{:else if phase === 'boot'}
 			{@render problem()}
-			<p class="text-sm">{t('The radio needs a little help to start the installation. Nothing has been changed yet.')}</p>
-			<ol class="grid list-decimal gap-1.5 pl-5 text-sm">
-				<li>{t('Hold the BOOT button (on some radios marked PRG or USER).')}</li>
-				<li>{t('Press RESET once, then let go of BOOT. If there is no RESET button, unplug the cable and plug it in again while holding BOOT.')}</li>
-				<li>{t('Press Continue and pick the radio again. It may have a new name in the list.')}</li>
-			</ol>
-			<Button size="lg" onclick={writeFromBoot}>{t('Continue')}</Button>
+			<BootButtonHelp onContinue={writeFromBoot} />
 		{:else if phase === 'drive'}
 			{@render problem()}
 			<p class="text-sm">{t('The radio is now in install mode and shows up as a drive on your computer, like a USB stick.')}</p>
@@ -311,7 +302,7 @@
 					<li>{t('No drive? Press the reset button twice quickly.')}</li>
 					<li>
 						{t('You can also copy the file to the drive yourself. The radio restarts when it is done, and the computer may then complain that the drive was removed. That is normal.')}
-						<button class="underline" onclick={saveFile}>{t('Save the file')}</button> · <button class="underline" onclick={() => void check().catch((e) => { phase = e.final ? 'idle' : 'drive'; error = e.message; })}>{t("I've copied it")}</button>
+						<button class="underline" onclick={saveProgram}>{t('Save the file')}</button> · <button class="underline" onclick={() => void check().catch((e) => { phase = e.final ? 'idle' : 'drive'; error = e.message; })}>{t("I've copied it")}</button>
 					</li>
 					<li>{t('To stop without installing, unplug the cable and restart the radio. It then starts as before.')}
 						{#if radio?.hw === 128}{t('MeshTracker X1: hold its button while you plug the cable in, and let go at once.')}{/if}</li>

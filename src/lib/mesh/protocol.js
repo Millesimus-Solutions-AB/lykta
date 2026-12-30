@@ -353,12 +353,10 @@ const payloads = {
 // ---------------------------------------------------------------- creating a channel (setup wizard)
 const REGIONS = { US: 1, EU_433: 2, EU_868: 3, CN: 4, JP: 5, ANZ: 6, KR: 7, TW: 8, RU: 9, IN: 10,
   NZ_865: 11, TH: 12, LORA_24: 13, UA_433: 14, UA_868: 15, MY_433: 16, MY_919: 17, SG_923: 18 };
-const PRESETS = { LONG_FAST: 0, LONG_SLOW: 1, MEDIUM_SLOW: 3, MEDIUM_FAST: 4, SHORT_SLOW: 5, SHORT_FAST: 6, LONG_MODERATE: 7, SHORT_TURBO: 8 };
 
 /** A fresh AES-256 channel key from the browser's secure random generator. */
 function randomPsk(bytes = 32) { return crypto.getRandomValues(new Uint8Array(bytes)); }
 
-/** Encode a Meshtastic ChannelSet: one private channel tuned for tracking, plus (optionally) radio settings. */
 /** ChannelSettings for the family channel. precision: 32 = exact positions, 0 = none are sent on this channel. */
 function channelSettings({ name, psk, downlink = false, precision = 32 }) {
   return new PBW()
@@ -398,6 +396,6 @@ function channelUrl(opts, { add = false } = {}) {
   return `https://meshtastic.org/e/${add ? "?add=true" : ""}#` + b64encode(buildChannelSet(opts), true);
 }
 
-export { REGIONS, PRESETS, randomPsk, channelSettings, loraSettings, buildChannelSet, channelUrl, pbDecode, PBW, F, b64decode, b64encode, expandPsk, makeChannel, parseChannelInput,
-  aesCtr, decodeEnvelope, encodeEnvelope, positionRequest, payloads, PORT, nodeId, DEFAULT_KEY,
+export { REGIONS, randomPsk, channelSettings, loraSettings, channelUrl, pbDecode, PBW, F, b64decode, b64encode, makeChannel, parseChannelInput,
+  decodeEnvelope, encodeEnvelope, positionRequest, payloads, PORT, nodeId,
   randId, toRadio, decodeFromRadio, frame, Deframer };

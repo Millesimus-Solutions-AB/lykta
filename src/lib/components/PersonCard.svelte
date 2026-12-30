@@ -1,7 +1,8 @@
 <script lang="ts">
+	/* The detailed view's card for a tracker, with battery, signal, speed and direction. */
 	import { app } from '#lib/state.svelte.js';
 	import { i18n, t, tb } from '#lib/i18n.svelte.js';
-	import { dec1, ago, ahead, clock, when, dist, dur, kmh, compass, freshness, movement, shownColor, textOn, quietText, oldFixText } from '#lib/format.js';
+	import { dec1, ago, ahead, clock, when, dist, dur, kmh, compass, freshness, movement, quietText, oldFixText } from '#lib/format.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Progress } from '#lib/components/ui/progress/index.js';
@@ -23,8 +24,8 @@
 	import Move from '@lucide/svelte/icons/move';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import WifiOff from '@lucide/svelte/icons/wifi-off';
-	import Siren from '@lucide/svelte/icons/siren';
-	import { KINDS, kindOf } from '#lib/kinds.js';
+	import MovementAlarm from '#lib/components/MovementAlarm.svelte';
+	import TrackerFace from '#lib/components/TrackerFace.svelte';
 	import PingButton from '#lib/components/PingButton.svelte';
 	import PingNote from '#lib/components/PingNote.svelte';
 	import TripNote from '#lib/components/TripNote.svelte';
@@ -40,7 +41,6 @@
 	// Counted from the last position, so it doesn't slide forward while the tracker is quiet. Not shown once it has passed.
 	const left = $derived(trip?.eta_s != null && fresh !== 'stale' ? n.pos_time + trip.eta_s - app.now : -1);
 	const etaClock = $derived(left > 0 ? clock(app.now + left) : null);
-	const kind = $derived(KINDS[kindOf(n)]);
 	const signalQuality = $derived(n.snr == null ? null : n.snr > 5 ? 'good' : n.snr > -5 ? 'ok' : 'weak');
 
 	function showHistory() {
@@ -55,18 +55,7 @@
 	style={following ? `--tw-ring-color:${n.color}` : ''}
 >
 	<div class="flex items-start gap-3">
-		<button
-			class="grid size-11 shrink-0 place-items-center rounded-full text-sm font-bold shadow"
-			style="background:{shownColor(n, fresh)};color:{textOn(shownColor(n, fresh))}"
-			onclick={() => app.follow(n.id)}
-			aria-label={t('Show {name} on the map', { name: n.name })}
-		>
-			{#if kindOf(n) === 'person'}
-				{[...(n.alias || n.short_name || n.name)].slice(0, 2).join('').toUpperCase()}
-			{:else}
-				<kind.icon class="size-5" />
-			{/if}
-		</button>
+		<TrackerFace {n} class="size-11 text-sm" iconClass="size-5" />
 		<div class="min-w-0 flex-1">
 			<div class="flex items-center justify-between gap-2">
 				<h3 class="flex min-w-0 items-center gap-1.5 text-base font-semibold">
@@ -108,18 +97,7 @@
 		</p>
 	{/if}
 
-	{#if n.guard_alarm}
-		<div class="border-destructive/40 bg-destructive/10 mt-3 grid gap-2 rounded-lg border p-2.5 text-sm">
-			<p class="text-destructive flex items-start gap-1.5 font-medium">
-				<Siren class="mt-0.5 size-4 shrink-0" />
-				{t('{name} started moving {time}', { name: n.name, time: when(n.guard_alarm) })}
-			</p>
-			<div class="flex flex-wrap gap-1.5">
-				<Button size="sm" onclick={() => app.follow(n.id)}><LocateFixed />{t('Follow it')}</Button>
-				<Button size="sm" variant="outline" onclick={() => app.tracker.edit(n.id, { guard: true })}>{t("It's fine, watch it here")}</Button>
-			</div>
-		</div>
-	{/if}
+	{#if n.guard_alarm}<MovementAlarm {n} />{/if}
 
 	{#if trip && (trip.from || trip.dest)}
 		<div class="bg-muted/60 mt-3 rounded-lg p-2.5">

@@ -470,17 +470,29 @@ The Meshtastic protobuf encoding and decoding, channel encryption and radio fram
 
 ## Project structure
 
+Where to start reading: `src/routes/+page.svelte` is the page, and `src/lib/state.svelte.ts` is what it shows. A position comes
+in through `connections.js`, is unpacked by `protocol.js` and placed on the map by `tracker.js`. Each file begins with a
+comment about what it does. Functions that several files need are in `mesh/util.js`, `mesh/geo.js`, `browser.ts` and
+`format.ts`.
+
 | Path | What |
 |---|---|
 | `src/lib/mesh/protocol.js` | Protobuf encoding/decoding, channel links, AES-CTR (WebCrypto), radio framing |
 | `src/lib/mesh/connections.js` | MQTT, Bluetooth, USB, WiFi and demo connections |
 | `src/lib/mesh/radio.js` | Radio configuration: admin messages and setup plans for trackers and gateways |
 | `src/lib/mesh/tracker.js` | Places, trips, ETA, alerts, IndexedDB storage |
+| `src/lib/mesh/geo.js` | Distance and direction between two positions |
+| `src/lib/mesh/util.js` | Shared helpers: waiting, reading stored values, sealing messages |
+| `src/lib/mesh/trail.js` | The lines on the map, without GPS drift |
 | `src/lib/mesh/trips.js` | Learned usual trips: destination and ETA guesses from history |
 | `src/lib/i18n.svelte.ts`, `src/lib/i18n/` | Languages: `t()` lookups and the Swedish texts |
 | `src/lib/mesh/sync.js` | End-to-end encrypted sync between a family's devices |
 | `src/lib/mesh/catchup.js` | Fetches positions sent while nobody had Lykta open (server side: `deploy/registrar/catchup.mjs`) |
 | `src/lib/mesh/group.js` | Groups of families: sealed packets and tracker lists on a shared topic |
+| `src/lib/mesh/trip.js`, `src/lib/trips.svelte.ts` | School trips: sharing a tracker with the teachers |
+| `src/lib/setup-link.ts` | Packs and reads setup links |
+| `src/lib/browser.ts` | Copying, saving files, QR codes, asking the server |
+| `src/lib/format.ts` | Times, distances and names as text |
 | `src/lib/flash.ts` | Installs the gateway firmware over USB |
 | `src/lib/meshtastic.ts` | Updates radios to standard Meshtastic, with the rules of [Meshtastic's web flasher](https://github.com/meshtastic/web-flasher) (GPL-3.0) |
 | `deploy/registrar/meshtastic.mjs` | Passes on Meshtastic's list of versions and its files, so browsers only contact Lykta |
@@ -491,6 +503,7 @@ The Meshtastic protobuf encoding and decoding, channel encryption and radio fram
 | `src/lib/firmware.svelte.ts` | Radio firmware versions and update hints |
 | `src/lib/install.svelte.ts` | Install-to-home-screen support |
 | `src/lib/components/` | Map, person cards, panels |
+| `src/lib/components/ui/` | Buttons, dialogs and other basics from shadcn-svelte |
 | `src/lib/components/setup/` | Setup guide, radio setup, manual fallback |
 | `src/service-worker.ts` | Notifications (no offline caching) |
 | `deploy/` | Production stack: Caddy, Mosquitto, registrar, server scripts |

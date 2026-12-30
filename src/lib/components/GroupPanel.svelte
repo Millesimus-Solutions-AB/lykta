@@ -11,13 +11,11 @@
 	import FirmwareDialog from './setup/FirmwareDialog.svelte';
 	import { groupLink } from '#lib/mesh/group.js';
 	import { brokerForLink, groupsWork, linkBase } from '#lib/site.svelte.js';
-	import { toast } from 'svelte-sonner';
-	import QRCode from 'qrcode';
+	import ShareLinkDialog from './ShareLinkDialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import Users from '@lucide/svelte/icons/users';
 	import QrCode from '@lucide/svelte/icons/qr-code';
-	import Copy from '@lucide/svelte/icons/copy';
 	import Check from '@lucide/svelte/icons/check';
 	import Cpu from '@lucide/svelte/icons/cpu';
 	import CircleArrowUp from '@lucide/svelte/icons/circle-arrow-up';
@@ -33,26 +31,12 @@
 	let busy = $state(false);
 	let share = $state(false);
 	let leaving = $state(false);
-	let qr = $state('');
-	const url = $derived(g && share ? groupLink(linkBase(), { ...g.link, b: brokerForLink(g.link.b) }) : '');
+	const url = $derived(g ? groupLink(linkBase(), { ...g.link, b: brokerForLink(g.link.b) }) : '');
 
 	async function create() {
 		busy = true;
 		await createGroup();
 		busy = false;
-	}
-	async function openShare() {
-		qr = '';
-		share = true;
-		qr = await QRCode.toDataURL(groupLink(linkBase(), { ...g!.link, b: brokerForLink(g!.link.b) }), { margin: 2, width: 320, errorCorrectionLevel: 'L' }).catch(() => '');
-	}
-	async function copy() {
-		try {
-			await navigator.clipboard.writeText(url);
-			toast.success(t('Group link copied'));
-		} catch {
-			toast.error(t("Couldn't copy the link"));
-		}
 	}
 </script>
 
@@ -101,7 +85,7 @@
 				{/if}
 			</p>{/if}
 			<div class="grid grid-cols-2 gap-2">
-				<Button variant="outline" onclick={openShare}><QrCode />{t('Invite a family')}</Button>
+				<Button variant="outline" onclick={() => (share = true)}><QrCode />{t('Invite a family')}</Button>
 				<Button variant="outline" onclick={() => (leaving = true)}><LogOut />{t('Leave the group')}</Button>
 			</div>
 		{:else}
@@ -127,20 +111,14 @@
 
 <FirmwareDialog bind:open={firmware} />
 
-<Dialog.Root bind:open={share}>
-	<Dialog.Content class="sm:max-w-sm">
-		<Dialog.Header>
-			<Dialog.Title>{t('Invite a family')}</Dialog.Title>
-			<Dialog.Description>
-				{t("Only send this to families you know. Anyone with the link can join and see the group's radio numbers and when they are heard, but no positions or names.")}
-			</Dialog.Description>
-		</Dialog.Header>
-		<div class="flex justify-center">
-			{#if qr}<img src={qr} alt={t('QR code with the group link')} class="size-64 rounded-lg bg-white p-1" />{/if}
-		</div>
-		<Dialog.Footer class="sm:justify-center"><Button variant="outline" onclick={copy}><Copy />{t('Copy link')}</Button></Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
+<ShareLinkDialog
+	bind:open={share}
+	link={url}
+	title={t('Invite a family')}
+	description={t("Only send this to families you know. Anyone with the link can join and see the group's radio numbers and when they are heard, but no positions or names.")}
+	qrLabel={t('QR code with the group link')}
+	copied={t('Group link copied')}
+/>
 
 <Dialog.Root bind:open={leaving}>
 	<Dialog.Content class="sm:max-w-sm">

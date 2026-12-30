@@ -1,6 +1,7 @@
 <script lang="ts">
 	/* Fallback when the browser can't talk to the radio: scan a QR code in the Meshtastic app and copy settings. */
 	import QRCode from 'qrcode';
+	import { onPhone } from '#lib/browser.js';
 	import { toast } from 'svelte-sonner';
 	import { t, tb } from '#lib/i18n.svelte.js';
 	import { familyPin, trackerProfile, HEARTBEAT_S } from '#lib/mesh/radio.js';
@@ -11,7 +12,6 @@
 	import QrCode from '@lucide/svelte/icons/qr-code';
 
 	// On a phone the Meshtastic app is usually on this same phone: open the link instead of scanning a code.
-	const onPhone = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse) and (max-width: 767px)').matches;
 	let showQr = $state(!onPhone);
 
 	let {

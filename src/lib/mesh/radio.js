@@ -6,7 +6,7 @@
  * don't touch, we append our fields after the radio's current section bytes: in protobuf the last value wins. */
 import { PBW, F, pbDecode, b64encode, b64decode, channelSettings, loraSettings, nodeId, randId, toRadio } from "./protocol.js";
 
-export const ROLE = { CLIENT: 0, CLIENT_MUTE: 1, ROUTER: 2, TRACKER: 5, ROUTER_LATE: 11 };
+const ROLE = { CLIENT: 0, CLIENT_MUTE: 1, ROUTER: 2, TRACKER: 5, ROUTER_LATE: 11 };
 /** Tracker profiles. GPS on-time is the biggest battery cost after the radio listening, so the profiles differ mostly in
  * how long the GPS may sleep between fixes (gps_update_interval). All keep the LoRa radio listening, so the tracker
  * still relays for others and stays reachable. Standing still, they report at most every 10 minutes: under the
@@ -45,7 +45,6 @@ const CHANNEL_ROLE = { DISABLED: 0, PRIMARY: 1, SECONDARY: 2 };
 const ADMIN_APP = 6;
 
 const concat = (a, b) => { const o = new Uint8Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- AdminMessage builders (admin.proto)
 export const admin = {
@@ -305,16 +304,20 @@ export function radioSlot({ region, preset = 0, channelNum = 0, name = "" }) {
   return 1000 + [...new TextEncoder().encode(name)].reduce((h, c) => (h * 33 + c) >>> 0, 5381);
 }
 /** What the connected radio uses: { region, preset, slot }. preset null: settings of its own. */
-export function radioOf(conn) {
+function radioOf(conn) {
   const l = pbDecode(conn.config[CFG.lora] || new Uint8Array());
   const region = F.u32(l, 7) || 0, preset = F.u32(l, 1) ? F.u32(l, 2) || 0 : null;
   return { region, preset, slot: radioSlot({ region, preset: preset ?? 0, channelNum: F.u32(l, 11) || 0, name: channelNow(conn, 0).name }) };
 }
 
+function requireFamilyKey(conn, family) {
+  if (channelNow(conn, 0).key !== b64encode(family.psk)) throw new Error("This tracker isn't set up with your family's key.");
+}
+
 /** Start sharing. family: { name, psk }; tripKey: base64; radio: the trip's { region, preset, slot }. Throws, before anything
  * is changed, if this tracker can't be shared as it is. */
 export function planTripStart(conn, { family, tripKey, tripName, radio, profile }) {
-  if (channelNow(conn, 0).key !== b64encode(family.psk)) throw new Error("This tracker isn't set up with your family's key.");
+  requireFamilyKey(conn, family);
   const second = channelNow(conn, TRIP_CHANNEL);
   if (second.used && second.name !== tripName) throw new Error("This tracker already uses its second channel for something else.");
   const now = radioOf(conn);
@@ -328,7 +331,7 @@ export function planTripStart(conn, { family, tripKey, tripName, radio, profile 
 }
 /** Stop sharing: positions go on the family's channel again, and the trip's is removed. */
 export function planTripBack(conn, { family, tripName, profile }) {
-  if (channelNow(conn, 0).key !== b64encode(family.psk)) throw new Error("This tracker isn't set up with your family's key.");
+  requireFamilyKey(conn, family);
   const second = channelNow(conn, TRIP_CHANNEL);
   return [
     ["Family channel", admin.setChannel(0, CHANNEL_ROLE.PRIMARY, channelSettings(family)), true],
@@ -397,7 +400,7 @@ const ROUTING_ERROR = { 1: "NO_ROUTE", 2: "GOT_NAK", 3: "TIMEOUT", 5: "MAX_RETRA
   36: "ADMIN_BAD_SESSION_KEY", 37: "ADMIN_PUBLIC_KEY_UNAUTHORIZED", 38: "RATE_LIMIT_EXCEEDED" };
 
 /** Why a remote change failed, in words a parent can act on. */
-export class RemoteError extends Error {
+class RemoteError extends Error {
   constructor(code) {
     super({
       NOT_AUTHORIZED: "The tracker doesn't accept changes from this radio.",

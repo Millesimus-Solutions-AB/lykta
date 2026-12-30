@@ -1,8 +1,9 @@
 <script lang="ts">
+	/* Detailed view: where a tracker has been during a chosen time, with a slider to follow it on the map. */
 	import { app } from '#lib/state.svelte.js';
 	import { t } from '#lib/i18n.svelte.js';
 	import { clock, dec1, dist, dur, kmh, eventText } from '#lib/format.js';
-	import { haversine } from '#lib/mesh/tracker.js';
+	import { haversine } from '#lib/mesh/geo.js';
 	import { steadyTrail } from '#lib/mesh/trail.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';

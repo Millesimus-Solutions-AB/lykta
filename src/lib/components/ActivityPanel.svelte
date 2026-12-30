@@ -1,4 +1,5 @@
 <script lang="ts">
+	/* What has happened: who left or arrived where, alarms and messages. */
 	import { app } from '#lib/state.svelte.js';
 	import { clock, date, eventText } from '#lib/format.js';
 	import { t } from '#lib/i18n.svelte.js';

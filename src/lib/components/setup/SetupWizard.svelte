@@ -1,4 +1,5 @@
 <script lang="ts">
+	/* The setup guide for a new family: channel, trackers, home gateway. */
 	import { andList } from '#lib/format.js';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -6,7 +7,7 @@
 	import { t, tb } from '#lib/i18n.svelte.js';
 	import * as M from '#lib/mesh/protocol.js';
 	import {
-		type FamilyDraft, type ServerInfo, newDraft, loadDraft, saveDraft, clearDraft, familyOpts, channelLink, backupText, downloadText,
+		type FamilyDraft, type ServerInfo, newDraft, loadDraft, saveDraft, clearDraft, familyOpts, channelLink, backupText,
 		randomTopic, serverInfo, registerFamily, REGION_LABELS, PRESET_LABELS
 	} from '#lib/setup.svelte.js';
 	import RadioSetup from './RadioSetup.svelte';
@@ -15,6 +16,8 @@
 	import type { ProfileId } from '#lib/profiles.js';
 	import ProfileChoice from '#lib/components/ProfileChoice.svelte';
 	import { catchUpHours, groupsWork } from '#lib/site.svelte.js';
+	import { saveFile } from '#lib/browser.js';
+	import ViewChoice from '#lib/components/ViewChoice.svelte';
 	import CatchUpChoice from '#lib/components/CatchUpChoice.svelte';
 	import NoGatewayNote from '#lib/components/NoGatewayNote.svelte';
 	import GatewayLocation from './GatewayLocation.svelte';
@@ -143,7 +146,7 @@
 	}
 	let savedLink = false;
 	function downloadBackup() {
-		downloadText(`lykta-${d.name.toLowerCase().replace(/\W+/g, '-')}-setup.txt`, backupText(d));
+		saveFile(`lykta-${d.name.toLowerCase().replace(/\W+/g, '-')}-setup.txt`, backupText(d));
 		savedLink = true;
 	}
 	/** Simple unless the person setting up wants all the details (radios, battery, signal). */
@@ -484,19 +487,7 @@
 					</div>
 					<div class="grid gap-2 rounded-lg border p-3 text-sm">
 						<div class="font-medium">{t('View on this device')}</div>
-						<div class="bg-muted grid grid-cols-2 gap-1 rounded-lg p-1" role="radiogroup" aria-label={t('View')}>
-							{#each [['simple', 'Simple', 'Where everyone is, and when they arrive'], ['detailed', 'Detailed', 'Also battery, signal, radios and history']] as [v, label, hint]}
-								<button
-									role="radio"
-									aria-checked={view === v}
-									class="rounded-md px-3 py-2 text-left transition-colors {view === v ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground'}"
-									onclick={() => (view = v as 'simple' | 'detailed')}
-								>
-									<span class="block font-medium">{t(label)}</span>
-									<span class="block text-xs leading-snug opacity-80">{t(hint)}</span>
-								</button>
-							{/each}
-						</div>
+						<ViewChoice value={view} onPick={(v) => (view = v)} />
 						<p class="text-muted-foreground text-xs">{t('You can change it later in Settings.')}</p>
 					</div>
 					{#if d.trackers.some((k) => !k.id) || d.gatewayId === 'manual'}

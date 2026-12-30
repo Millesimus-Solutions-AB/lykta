@@ -11,6 +11,8 @@ import { MqttConn, BleConn, SerialConn, HttpConn, DemoConn } from './mesh/connec
 import * as M from './mesh/protocol.js';
 import { t } from './i18n.svelte.js';
 import { eventText } from './format.js';
+import { radioError } from './browser.js';
+import { readJson, sleep } from './mesh/util.js';
 import { steadyTrail } from './mesh/trail.js';
 import { packLink, unpackLink } from './setup-link.js';
 import { DEFAULT_BROKER, brokerAt, brokerForLink, knownBroker, linkBase, reachableBroker } from './site.svelte.js';
@@ -31,23 +33,21 @@ const PROFILE_KEY = 'lykta:profile';
 const FAMILIES_KEY = 'lykta:families'; // every family this device has the key to, the latest first
 
 /** The families that can be opened again. The demo or a radio nearby takes PROFILE_KEY, and nobody else has the key. */
-export function savedFamilies(): Profile[] {
-	const read = (k: string) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
-	const list: Profile[] = read(FAMILIES_KEY) ?? [], last = read(PROFILE_KEY);
+function savedFamilies(): Profile[] {
+	const list: Profile[] = readJson(FAMILIES_KEY, []), last = readJson(PROFILE_KEY);
 	return last?.kind === 'mqtt' ? [last, ...list.filter((f) => profileId(f) !== profileId(last))] : list;
 }
 /** What a family is called here, and whom it tracks: channel names are often the same. */
 export function familyInfo(p: any): { id: string; name: string; trackers: string[] } {
 	const id = profileId(p);
-	let nodes: any[] = [];
-	try { nodes = JSON.parse(localStorage.getItem(`lykta:${id}:nodes`) || '[]'); } catch { /* only the name, then */ }
+	const nodes: any[] = readJson(`lykta:${id}:nodes`, []);
 	return {
 		id, name: p.family?.name ?? p.channels?.[0]?.name ?? p.topic,
 		trackers: nodes.filter((n) => n.tracked && !n.is_gateway).map((n) => n.alias || n.long_name || n.id)
 	};
 }
 /** Tabs in the simple view (Nodes and History are detailed-only). */
-export const SIMPLE_TABS = ['activity', 'zones', 'settings'];
+const SIMPLE_TABS = ['activity', 'zones', 'settings'];
 
 /** The link that sets up another device: channel key, server and login. The key stays in the part after #. With places it is
  * several times longer. Without them, a new device gets them from the family's sync. */
@@ -299,6 +299,11 @@ class AppState {
 	/** Trackers shared with teachers for a trip, and trips followed as a teacher (trips.svelte.ts). */
 	trips = new Trips(this);
 
+	/** The first channel with a key: the family's. */
+	get familyChannel(): { name: string; key: string } | null {
+		const p = this.profile;
+		return p?.kind === 'mqtt' ? (p.channels.find((c) => c.key) as any) ?? null : null;
+	}
 	/** The family's private channel key: needed for sync and groups (as is a secure page, for the browser's crypto). */
 	familyPsk(): Uint8Array | null {
 		const p = this.profile;
@@ -321,14 +326,14 @@ class AppState {
 		this.group = null;
 		if (old) {
 			// Left or switched: stop the others from passing on our trackers.
-			if (psk) await Promise.race([old.publishRoster(await memberId(psk, old.link.t), []), new Promise((r) => setTimeout(r, 3000))]).catch(() => {});
+			if (psk) await Promise.race([old.publishRoster(await memberId(psk, old.link.t), []), sleep(3000)]).catch(() => {});
 			old.stop();
 		}
 		if (!link) void this.sendGatewaySettings();
 		if (!link || !psk || this.groupConn) return;
 
 		const tr = this.tracker;
-		const saved = JSON.parse(localStorage.getItem(tr.key('group-rosters')) || 'null');
+		const saved = readJson(tr.key('group-rosters'));
 		const conn = new GroupConn({ ...link, b: reachableBroker(link.b) }, saved?.t === link.t ? saved.rosters : []) as any;
 		this.groupConn = conn;
 		const member = await memberId(psk, link.t);
@@ -546,7 +551,7 @@ class AppState {
 			return;
 		}
 		try {
-			const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null');
+			const saved = readJson(PROFILE_KEY);
 			if (saved?.kind === 'mqtt') saved.broker = knownBroker(saved.broker);
 			if (saved && (saved.kind === 'mqtt' || saved.kind === 'demo')) await this.connect(saved);
 			else if (saved) this.profile = null; // direct radios need a click (browser security)
@@ -562,12 +567,8 @@ class AppState {
 	}
 
 	lastDirect(): Profile | null {
-		try {
-			const s = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null');
-			return s && ['ble', 'serial', 'http'].includes(s.kind) ? s : null;
-		} catch {
-			return null;
-		}
+		const last = readJson(PROFILE_KEY);
+		return ['ble', 'serial', 'http'].includes(last?.kind) ? last : null;
 	}
 
 	async connect(p: Profile, importZones?: any[]) {
@@ -602,7 +603,7 @@ class AppState {
 		this.linkLater = Number(localStorage.getItem(tr.key('link-later'))) || 0;
 		if (p.kind === 'mqtt') {
 			conn = new MqttConn({ ...p, broker: reachableBroker(p.broker) } as any);
-			this.gatewayFw = JSON.parse(localStorage.getItem(tr.key('gateway-fw')) || 'null');
+			this.gatewayFw = readJson(tr.key('gateway-fw'));
 			conn.addEventListener('sync', (e: any) => e.detail.sub === 'fw' && void this.onGatewayStatus(e.detail.payload, e.detail.retained));
 			conn.addEventListener('status', (e: any) => e.detail.status === 'connected' && void this.sendGatewaySettings());
 		}
@@ -677,8 +678,8 @@ class AppState {
 		} catch (e: any) {
 			// e.g. the user closed the Bluetooth/USB picker
 			this.status = 'error';
-			this.statusDetail = e?.name === 'NotFoundError' ? '' : e?.message || String(e);
-			if (e?.name !== 'NotFoundError') toast.error(t(this.statusDetail));
+			this.statusDetail = radioError(e);
+			if (this.statusDetail) toast.error(t(this.statusDetail));
 			await this.disconnect(false);
 			return false;
 		}
@@ -735,7 +736,8 @@ class AppState {
 	private forgetFamily(p: Extract<Profile, { kind: 'mqtt' }>) {
 		const id = profileId(p);
 		const rest = savedFamilies().filter((f) => profileId(f) !== id);
-		try { if (profileId(JSON.parse(localStorage.getItem(PROFILE_KEY)!)) === id) localStorage.removeItem(PROFILE_KEY); } catch { /* none open */ }
+		const last = readJson(PROFILE_KEY);
+		if (last && profileId(last) === id) localStorage.removeItem(PROFILE_KEY);
 		localStorage.setItem(FAMILIES_KEY, JSON.stringify(rest));
 		for (const k of Object.keys(localStorage)) if (k.startsWith(`lykta:${id}:`)) localStorage.removeItem(k);
 		localStorage.removeItem(`lykta:gs-dismissed:${p.topic}`);

@@ -2,11 +2,12 @@
 	/* Switch a tracker's profile (battery saver / long life / responsive), either over the mesh through the parent's own
 	   radio (remote admin, see radio.js) or by connecting to the tracker itself. */
 	import { app } from '#lib/state.svelte.js';
+	import { radioError } from '#lib/browser.js';
 	import { t } from '#lib/i18n.svelte.js';
 	import * as M from '#lib/mesh/protocol.js';
 	import { BleConn, SerialConn } from '#lib/mesh/connections.js';
 	import { remoteSetProfile, ownPublicKey } from '#lib/mesh/radio.js';
-	import { guessRegion } from '#lib/setup.svelte.js';
+	import { openFamilyOpts } from '#lib/setup.svelte.js';
 	import { PROFILE_LIST, profileLabel, type ProfileId } from '#lib/profiles.js';
 	import ProfileChoice from './ProfileChoice.svelte';
 	import { holdUpdates } from '#lib/updates.svelte.js';
@@ -50,11 +51,7 @@
 	const usbOk = SerialConn.supported();
 	const notTrusted = $derived(!!(radio?.key && trusted.length && !trusted.includes(radio.key)));
 
-	const p = $derived(app.profile as any);
-	const ch = $derived(p?.kind === 'mqtt' ? p.channels.find((c: any) => c.key) : null);
-	const family = $derived(
-		ch ? { name: ch.name, psk: M.b64decode(ch.key), region: p.family?.region ?? guessRegion(), preset: p.family?.preset ?? 0, channelNum: p.family?.channelNum ?? 0 } : null
-	);
+	const family = $derived(openFamilyOpts());
 
 	// Reset when opened (only `open` is tracked: the node changes when the new profile is saved).
 	$effect(() => {
@@ -94,8 +91,8 @@
 			useRadio(c);
 		} catch (e: any) {
 			await close();
-			phase = e?.name === 'NotFoundError' ? 'idle' : 'error';
-			error = e?.name === 'NotFoundError' ? '' : e?.message || String(e);
+			error = radioError(e);
+			phase = error ? 'error' : 'idle';
 		}
 	}
 

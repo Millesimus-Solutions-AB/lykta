@@ -72,7 +72,7 @@ export async function tripMember(familyPsk, topic) {
   return { id: await memberOf(proof), o: M.b64encode(proof) };
 }
 /** [version 1][one-time public key 65][iv 12][AES-GCM], bound to the member it is from. */
-export async function sealShares(l, member, body) {
+async function sealShares(l, member, body) {
   const pair = await crypto.subtle.generateKey(ECDH, true, ["deriveBits"]);
   const epk = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)), iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await shareKey(pair.privateKey, M.b64decode(l.pk), epk, l);
@@ -82,7 +82,7 @@ export async function sealShares(l, member, body) {
   return out;
 }
 /** Only with the teachers' link. Null if it can't be opened or doesn't make sense. */
-export async function openShares(l, member, b) {
+async function openShares(l, member, b) {
   try {
     if (b[0] !== 1) return null;
     const epk = b.slice(1, 66), key = await shareKey(await privateKey(l), epk, epk, l);

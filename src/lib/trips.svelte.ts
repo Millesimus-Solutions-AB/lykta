@@ -7,6 +7,7 @@
 import { TripConn, endCode, forParents, newTrip, parseTripLink, readTripPacket, tripMember } from './mesh/trip.js';
 import { PALETTE } from './mesh/tracker.js';
 import * as M from './mesh/protocol.js';
+import { readJson } from './mesh/util.js';
 import { t } from './i18n.svelte.js';
 import { knownBroker, reachableBroker } from './site.svelte.js';
 import { toast } from 'svelte-sonner';
@@ -26,14 +27,13 @@ const GATEWAY = 'gateway'; // the id in Tracker.shares for "our gateway comes al
 const STORE = 'staff-trips';
 const MAX_FAMILIES = 200, MAX_HEARD = 2000; // every 5 minutes for a week
 const now = () => Date.now() / 1000;
-const read = (key: string, d: any) => { try { return JSON.parse(localStorage.getItem(key) || 'null') ?? d; } catch { return d; } };
 const over = (l: { e: number }) => now() >= l.e;
 
 /** At start, also when no family is open: delete what teachers have about trips that are over. */
 export function forgetEndedTrips() {
 	for (const k of Object.keys(localStorage)) {
 		if (!k.endsWith(`:${STORE}`)) continue;
-		const all = read(k, []), left = all.filter((x: StaffTrip) => x?.link && !over(x.link));
+		const all = readJson(k, []), left = all.filter((x: StaffTrip) => x?.link && !over(x.link));
 		if (left.length === 0) localStorage.removeItem(k);
 		else if (left.length !== all.length) localStorage.setItem(k, JSON.stringify(left));
 	}
@@ -65,7 +65,7 @@ export class Trips {
 	start(tr: any) {
 		this.tr = tr;
 		if (!this.psk) return;
-		this.staff = read(tr.key(STORE), []);
+		this.staff = readJson(tr.key(STORE), []);
 		tr.addEventListener('shares', () => this.tr === tr && this.changed());
 		addEventListener('storage', this.otherWindow);
 		this.changed();
@@ -85,7 +85,7 @@ export class Trips {
 	}
 	private otherWindow = (e: StorageEvent) => {
 		if (!this.tr || e.key !== this.tr.key(STORE)) return;
-		this.staff = read(e.key!, []);
+		this.staff = readJson(e.key!, []);
 		this.connect();
 	};
 
@@ -98,7 +98,7 @@ export class Trips {
 			this.save();
 		}
 		if (this.gateway && over(this.gateway)) this.tr.setShare(GATEWAY, null);
-		const key = this.tr.key('trips-reminded'), told: string[] = read(key, []);
+		const key = this.tr.key('trips-reminded'), told: string[] = readJson(key, []);
 		for (const s of this.shares) {
 			if (!this.isOver(s) || told.includes(s.id)) continue;
 			told.push(s.id);
@@ -141,7 +141,7 @@ export class Trips {
 		this.status = status;
 	}
 	private async open(topic: string, link: TripLink) {
-		const tr = this.tr, saved = read(tr.key('trip-rosters'), {});
+		const tr = this.tr, saved = readJson(tr.key('trip-rosters'), {});
 		const c = new TripConn({ ...link, b: reachableBroker(link.b) }, saved[topic] ?? []) as any;
 		this.conns.set(topic, c);
 		const mine = () => this.conns.get(topic) === c;
@@ -266,7 +266,7 @@ export class Trips {
 		this.tr.setShare(s.id, { gone: true, link: s.link });
 		if (profile) this.tr.edit(s.node, { profile });
 		const key = this.tr.key('trips-reminded');
-		localStorage.setItem(key, JSON.stringify(read(key, []).filter((x: string) => x !== s.id)));
+		localStorage.setItem(key, JSON.stringify(readJson(key, []).filter((x: string) => x !== s.id)));
 	}
 	/** Can the trip be reached, and is it still on? Asked before a tracker is changed, or it would go silent for everyone. */
 	async check(link: TripLink): Promise<'ok' | 'ended' | 'unreachable'> {

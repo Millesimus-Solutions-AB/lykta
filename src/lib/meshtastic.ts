@@ -15,7 +15,7 @@ export type Part = { data: Uint8Array; address: number };
 
 export const isEsp = (d: Device) => d.arch.startsWith('esp32');
 /** Radios that turn into a drive in install mode. */
-export const isUf2 = (d: Device) => d.arch.startsWith('nrf52') || d.arch.startsWith('rp2');
+const isUf2 = (d: Device) => d.arch.startsWith('nrf52') || d.arch.startsWith('rp2');
 
 let offer: Promise<Offer> | null = null;
 export function meshtasticOffer(): Promise<Offer> {
@@ -46,7 +46,7 @@ const manifestOf = async (version: string, board: string): Promise<Manifest> =>
 	JSON.parse(new TextDecoder().decode(await download(version, `firmware-${board}-${version}.mt.json`)));
 
 /** What an update writes to an ESP32: the program and the updater next to it. Everything else, such as the settings, is left alone. */
-export function espPlan(m: Manifest, scheme?: string): { name: string; bytes: number; address: number }[] {
+function espPlan(m: Manifest, scheme?: string): { name: string; bytes: number; address: number }[] {
 	const parts = m.part ?? [];
 	// Some models call them something else ("app", "flashApp"), so the kind of partition also counts.
 	const at = (name: string, subtype: string) => {

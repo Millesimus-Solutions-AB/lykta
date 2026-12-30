@@ -14,7 +14,7 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 
 /** One answer from the server: [version 1][1 if last][u16 number, from 0][u32 since], then per packet
  * [u32 arrived][u16 length][bytes]. */
-export function parseMissed(b) {
+function parseMissed(b) {
   if (b.length < 8 || b[0] !== 1) return null;
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength), packets = [];
   for (let i = 8; i + 6 <= b.length;) {

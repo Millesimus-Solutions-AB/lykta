@@ -3,11 +3,10 @@
 	import { app } from '#lib/state.svelte.js';
 	import type { StaffTrip } from '#lib/trips.svelte.js';
 	import { t } from '#lib/i18n.svelte.js';
-	import { ago, ahead, freshness, shownColor, textOn } from '#lib/format.js';
+	import { ago, ahead, freshness, initials, shownColor, textOn } from '#lib/format.js';
 	import { forParents, tripLink } from '#lib/mesh/trip.js';
 	import { brokerForLink, linkBase } from '#lib/site.svelte.js';
-	import { toast } from 'svelte-sonner';
-	import QRCode from 'qrcode';
+	import ShareLinkDialog from './ShareLinkDialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { Label } from '#lib/components/ui/label/index.js';
@@ -16,7 +15,6 @@
 	import Backpack from '@lucide/svelte/icons/backpack';
 	import Check from '@lucide/svelte/icons/check';
 	import X from '@lucide/svelte/icons/x';
-	import Copy from '@lucide/svelte/icons/copy';
 	import QrCode from '@lucide/svelte/icons/qr-code';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Flag from '@lucide/svelte/icons/flag';
@@ -41,25 +39,13 @@
 	let share = $state<null | 'families' | 'teachers'>(null);
 	let shareOpen = $state(false);
 	let ending = $state(false);
-	let qr = $state('');
 	function link(who: 'families' | 'teachers') {
 		const x = { ...l, b: brokerForLink(l.b) };
 		return tripLink(linkBase(), who === 'teachers' ? x : forParents(x));
 	}
-	const url = $derived(share ? link(share) : '');
-	async function openShare(who: 'families' | 'teachers') {
-		qr = '';
+	function openShare(who: 'families' | 'teachers') {
 		share = who;
 		shareOpen = true;
-		qr = await QRCode.toDataURL(link(who), { margin: 2, width: 320, errorCorrectionLevel: 'L' }).catch(() => '');
-	}
-	async function copy() {
-		try {
-			await navigator.clipboard.writeText(url);
-			toast.success(t('Link copied'));
-		} catch {
-			toast.error(t("Couldn't copy the link"));
-		}
 	}
 </script>
 
@@ -116,7 +102,7 @@
 							onclick={() => app.follow(app.followId === k.id ? null : k.id)}
 						>
 							<span class="grid size-8 shrink-0 place-items-center rounded-full text-xs font-bold" style="background:{shownColor(k, f)};color:{textOn(shownColor(k, f))}">
-								{[...k.name].slice(0, 2).join('').toUpperCase()}
+								{initials(k.name)}
 							</span>
 							<span class="min-w-0 flex-1 truncate font-medium">{k.name}</span>
 							<span class="flex shrink-0 items-center gap-1.5 text-xs {isQuiet(k) ? 'text-destructive font-medium' : 'text-muted-foreground'}">
@@ -160,22 +146,16 @@
 	</section>
 {/if}
 
-<Dialog.Root bind:open={shareOpen}>
-	<Dialog.Content class="sm:max-w-sm">
-		<Dialog.Header>
-			<Dialog.Title>{share === 'teachers' ? t('Add a teacher') : t('Invite families')}</Dialog.Title>
-			<Dialog.Description>
-				{share === 'teachers'
-					? t('Only for teachers on the trip. Whoever has this link can see every child until the trackers have been changed back.')
-					: t("Send it to the children's families. With it they share their own child with you. It doesn't show anyone's position.")}
-			</Dialog.Description>
-		</Dialog.Header>
-		<div class="flex justify-center">
-			{#if qr}<img src={qr} alt={t('QR code with the trip link')} class="size-64 rounded-lg bg-white p-1" />{/if}
-		</div>
-		<Dialog.Footer class="sm:justify-center"><Button variant="outline" onclick={copy}><Copy />{t('Copy link')}</Button></Dialog.Footer>
-	</Dialog.Content>
-</Dialog.Root>
+<ShareLinkDialog
+	bind:open={shareOpen}
+	link={share ? link(share) : ''}
+	title={share === 'teachers' ? t('Add a teacher') : t('Invite families')}
+	description={share === 'teachers'
+		? t('Only for teachers on the trip. Whoever has this link can see every child until the trackers have been changed back.')
+		: t("Send it to the children's families. With it they share their own child with you. It doesn't show anyone's position.")}
+	qrLabel={t('QR code with the trip link')}
+	copied={t('Link copied')}
+/>
 
 <Dialog.Root bind:open={ending}>
 	<Dialog.Content class="sm:max-w-sm">

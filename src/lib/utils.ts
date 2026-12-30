@@ -1,3 +1,4 @@
+/* Used by the basic components from shadcn-svelte (components/ui). */
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 

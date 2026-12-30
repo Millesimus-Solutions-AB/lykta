@@ -16,6 +16,7 @@
  *   <family>/lykta/gw    retained, app -> gateway: the group's topic and key, and the node numbers to pass on
  *   <family>/lykta/fw    retained, gateway -> app: that it runs Lykta's firmware, and how much it has passed on */
 import * as M from "./protocol.js";
+import { openBytes, sealBytes } from "./util.js";
 import mqtt from "mqtt";
 
 const ROSTER_DAYS = 30;     // a family that hasn't opened Lykta for this long is no longer passed on
@@ -51,26 +52,15 @@ async function hkdf(secret, info, bits, salt = "lykta-group-v1") {
 /** A family's name in one group: the same on all its devices, unlinkable to the family or to other groups. */
 const memberId = async (familyPsk, topic) => hex(await hkdf(familyPsk, `member ${topic}`, 96));
 
-/** [version 1][iv 12][AES-GCM], bound to the topic it is sent on. */
+/** Seals messages with one key, each bound to the topic it is sent on. */
 class Sealer {
   static async create(raw) {
     const s = new Sealer();
     s.key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
     return s;
   }
-  async seal(sub, bytes) {
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(sub) }, this.key, bytes));
-    const out = new Uint8Array(13 + ct.length);
-    out[0] = 1; out.set(iv, 1); out.set(ct, 13);
-    return out;
-  }
-  async open(sub, bytes) {
-    if (bytes.length < 30 || bytes[0] !== 1) return null;
-    try {
-      return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(1, 13), additionalData: enc.encode(sub) }, this.key, bytes.slice(13)));
-    } catch { return null; }
-  }
+  seal(sub, bytes) { return sealBytes(this.key, sub, bytes); }
+  open(sub, bytes) { return openBytes(this.key, sub, bytes); }
 }
 
 const groupKey = (link) => hkdf(M.b64decode(link.k), `seal ${link.t}`, 256);

@@ -3,9 +3,11 @@
 </script>
 
 <script lang="ts">
+	/* Sets up one radio, as a tracker or a gateway, over Bluetooth or USB. */
 	/* Connect to one radio over Bluetooth or USB and configure it for the family. */
 	import { app } from '#lib/state.svelte.js';
 	import { BleConn, SerialConn } from '#lib/mesh/connections.js';
+	import { onPhone, radioError } from '#lib/browser.js';
 	import { t, tb } from '#lib/i18n.svelte.js';
 	import { planFor, applyPlan, ownPublicKey, familyPin, statusLight } from '#lib/mesh/radio.js';
 	import { holdUpdates } from '#lib/updates.svelte.js';
@@ -58,8 +60,6 @@
 	const bleOk = BleConn.supported();
 	const usbOk = SerialConn.supported();
 	const isIOS = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent);
-	// Phones can't use USB from the browser: don't show a button that can never work.
-	const onPhone = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse) and (max-width: 767px)').matches;
 	const noNetwork = $derived(kind === 'gateway' && info && !info.hasWifi && !info.hasEthernet);
 
 	async function connect(type: 'ble' | 'serial') {
@@ -82,8 +82,8 @@
 		} catch (e: any) {
 			await conn?.stop?.();
 			conn = null;
-			phase = e?.name === 'NotFoundError' ? 'idle' : 'error'; // NotFoundError = picker closed
-			error = e?.name === 'NotFoundError' ? '' : e?.message || String(e);
+			error = radioError(e);
+			phase = error ? 'error' : 'idle';
 		}
 	}
 
@@ -130,6 +130,7 @@
 			<Button size="lg" disabled={disabled || !bleOk || phase === 'connecting'} onclick={() => connect('ble')}>
 				{#if phase === 'connecting'}<LoaderCircle class="animate-spin" />{:else}<Bluetooth />{/if}{t('Connect with Bluetooth')}
 			</Button>
+			<!-- Phones can't use USB from the browser: don't show a button that can never work. -->
 			{#if usbOk || !onPhone}
 				<Button size="lg" variant="outline" disabled={disabled || !usbOk || phase === 'connecting'} onclick={() => connect('serial')}>
 					<Usb />{t('Connect with USB cable')}

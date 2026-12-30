@@ -52,7 +52,7 @@
 		if (e - s > MAX_DAYS * 86400) return (error = t('A trip can be at most {n} days', { n: MAX_DAYS }));
 		busy = true;
 		try {
-			const channel = p.channels.find((c: any) => c.key)?.name;
+			const channel = app.familyChannel?.name;
 			const slot = radioSlot({ region, preset, channelNum: p.family?.channelNum ?? 0, name: channel });
 			await app.trips.create(await registerGroup(p.broker), { n: name.trim(), s, e, r: { region, preset, slot } });
 			open = false;

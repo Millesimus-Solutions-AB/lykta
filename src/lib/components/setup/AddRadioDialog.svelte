@@ -5,7 +5,7 @@
 	import type { ProfileId } from '#lib/profiles.js';
 	import { t } from '#lib/i18n.svelte.js';
 	import * as M from '#lib/mesh/protocol.js';
-	import { guessRegion, REGION_LABELS, GATEWAY_MQTT, serverInfo } from '#lib/setup.svelte.js';
+	import { guessRegion, openFamilyOpts, REGION_LABELS, GATEWAY_MQTT, serverInfo } from '#lib/setup.svelte.js';
 	import RadioSetup from './RadioSetup.svelte';
 	import type { SetupResult } from './RadioSetup.svelte';
 	import GatewayLocation from './GatewayLocation.svelte';
@@ -30,12 +30,11 @@
 	let doneMsg = $state('');
 
 	const p = $derived(app.profile as any);
-	const ch = $derived(p?.kind === 'mqtt' ? p.channels.find((c: any) => c.key) : null);
 	let region = $state(guessRegion());
 	$effect(() => {
 		if (p?.family?.region) region = p.family.region;
 	});
-	const family = $derived(ch ? { name: ch.name, psk: M.b64decode(ch.key), region, preset: p.family?.preset ?? 0, channelNum: p.family?.channelNum ?? 0 } : null);
+	const family = $derived(openFamilyOpts(region));
 	const link = $derived(family ? M.channelUrl(family) : '');
 	let gw = $state({ address: GATEWAY_MQTT, tls: /:8883$/.test(GATEWAY_MQTT) });
 	serverInfo().then((i) => i?.gateway && (gw = i.gateway));

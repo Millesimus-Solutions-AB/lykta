@@ -1,4 +1,5 @@
 <script lang="ts">
+	/* The app's only page: the panel with cards and tabs, and the map. */
 	import { onMount } from 'svelte';
 	import { app, familyInfo } from '#lib/state.svelte.js';
 	import { t, tb } from '#lib/i18n.svelte.js';

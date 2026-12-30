@@ -4,6 +4,7 @@
 	 * The tracker is changed over Bluetooth or USB, see planTripStart and planTripBack in mesh/radio.js. */
 	import { app } from '#lib/state.svelte.js';
 	import type { Share, TripLink } from '#lib/trips.svelte.js';
+	import { radioError } from '#lib/browser.js';
 	import { t } from '#lib/i18n.svelte.js';
 	import { ahead } from '#lib/format.js';
 	import { groupsWork } from '#lib/site.svelte.js';
@@ -92,14 +93,14 @@
 		error = '';
 		phase = 'connecting';
 		let conn: any = null, touched = false;
-		const target = node!, p = app.profile as any;
+		const target = node!;
 		try {
 			conn = type === 'ble' ? new BleConn() : new SerialConn();
 			await conn.start();
 			await conn.ready();
 			const id = M.nodeId(conn.myNum);
 			if (id !== target.id) throw new Error(t('That is another radio ({id}), not {name}.', { id: app.radioName(conn), name: target.name }));
-			const ch = p.channels.find((c: any) => c.key);
+			const ch = app.familyChannel!;
 			const family = { name: ch.name, psk: M.b64decode(ch.key) };
 			let steps: any, done: () => void;
 			if (back) {
@@ -123,7 +124,7 @@
 			phase = 'done';
 		} catch (e: any) {
 			phase = 'idle';
-			error = e?.name === 'NotFoundError' ? '' : t(e?.message || String(e)); // NotFoundError = picker closed
+			error = t(radioError(e));
 			if (touched) error += ' ' + t('The tracker may be half changed. Connect to it again before you leave it.');
 		}
 		await conn?.stop?.()?.catch?.(() => {});

@@ -2,24 +2,18 @@
 	/* There is no account to log in to: the setup link is the way back in. Shown until this device has saved or shared it. */
 	import { app } from '#lib/state.svelte.js';
 	import { t } from '#lib/i18n.svelte.js';
-	import { linkFileText, downloadText } from '#lib/setup.svelte.js';
-	import { toast } from 'svelte-sonner';
+	import { copyLink, saveFile } from '#lib/browser.js';
+	import { linkFileText } from '#lib/setup.svelte.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Copy from '@lucide/svelte/icons/copy';
 	import Download from '@lucide/svelte/icons/download';
 
 	async function copy() {
-		try {
-			await navigator.clipboard.writeText(app.shareLink(true)!);
-			app.markLinkSaved();
-			toast.success(t('Setup link copied'), { description: t('Paste it into your password manager now.') });
-		} catch {
-			toast.error(t("Couldn't copy the link"));
-		}
+		if (await copyLink(app.shareLink(true)!, t('Setup link copied'), t('Paste it into your password manager now.'))) app.markLinkSaved();
 	}
 	function download() {
-		downloadText('lykta-setup-link.txt', linkFileText(app.shareLink(true)!));
+		saveFile('lykta-setup-link.txt', linkFileText(app.shareLink(true)!));
 		app.markLinkSaved();
 	}
 </script>

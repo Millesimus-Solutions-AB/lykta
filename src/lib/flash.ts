@@ -11,7 +11,7 @@ export type FirmwareRelease = { version: string; upstream: string; address: numb
 const KEYS = ['Ipqle37RJ196oKmM9mFDMTbufq2nwhvee6CpqLocNK8='];
 
 /** The list, if one of the keys signed exactly these bytes. */
-export async function openManifest(bytes: Uint8Array<ArrayBuffer>, signature: Uint8Array<ArrayBuffer>, keys = KEYS): Promise<FirmwareRelease | null> {
+async function openManifest(bytes: Uint8Array<ArrayBuffer>, signature: Uint8Array<ArrayBuffer>, keys = KEYS): Promise<FirmwareRelease | null> {
 	for (const k of keys) {
 		const key = await crypto.subtle.importKey('raw', Uint8Array.from(atob(k), (c) => c.charCodeAt(0)), 'Ed25519', false, ['verify']);
 		if (await crypto.subtle.verify('Ed25519', key, signature, bytes)) return JSON.parse(new TextDecoder().decode(bytes));

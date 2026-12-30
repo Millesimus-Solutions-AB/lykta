@@ -7,7 +7,8 @@
  *   DemoConn   - simulated family, real encryption, no radio needed */
 import * as M from "./protocol.js";
 import mqtt from "mqtt";
-import { haversine as H, bearing } from "./tracker.js";
+import { haversine, bearing } from "./geo.js";
+import { sleep } from "./util.js";
 import { TRACKER_PROFILES } from "./radio.js";
 
 class Conn extends EventTarget {
@@ -247,7 +248,7 @@ class HttpConn extends DirectConn {
         if (b.length) { this.handleFromRadio(b); continue; }
         if (this.status !== "connected" && this.status !== "connecting") this.setStatus("connected");
       } catch (e) { this.setStatus("reconnecting", "Radio not reachable"); }
-      await new Promise((r) => setTimeout(r, 1500));
+      await sleep(1500);
     }
   }
   async write(bytes) {
@@ -281,11 +282,11 @@ const DEMO = {
   // A neighbour's roof node near the school that relays the trackers' packets (one hop).
   relay: [57.68610, 11.91530],
 };
-const routeLen = (r) => r.slice(1).reduce((s, p, i) => s + H(r[i][0], r[i][1], p[0], p[1]), 0);
+const routeLen = (r) => r.slice(1).reduce((s, p, i) => s + haversine(r[i][0], r[i][1], p[0], p[1]), 0);
 function along(r, frac) {
   let target = frac * routeLen(r);
   for (let i = 1; i < r.length; i++) {
-    const L = H(r[i - 1][0], r[i - 1][1], r[i][0], r[i][1]);
+    const L = haversine(r[i - 1][0], r[i - 1][1], r[i][0], r[i][1]);
     if (target <= L) { const f = L ? target / L : 0; return [r[i - 1][0] + (r[i][0] - r[i - 1][0]) * f, r[i - 1][1] + (r[i][1] - r[i - 1][1]) * f]; }
     target -= L;
   }
@@ -313,7 +314,7 @@ const SNR_LIMIT = -17.5;
 function demoLink([lat, lon]) {
   let best = null;
   for (const [ll, hops] of [[DEMO.home, 0], [DEMO.relay, 1]]) {
-    const d = H(lat, lon, ll[0], ll[1]);
+    const d = haversine(lat, lon, ll[0], ll[1]);
     const snr = 6 - 30 * Math.log10(Math.max(d, 120) / 120) + 8 * Math.sin(lat * 3000) * Math.cos(lon * 2000) + gauss() * 2.5;
     if (!best || snr > best.snr) best = { snr, hops };
   }
@@ -412,12 +413,11 @@ class DemoConn extends Conn {
    * rarely when still. On about every other trip it goes quiet for a while: behind a hill, or no GPS signal. */
   async kidLoop(k) {
     const cfg = TRACKER_PROFILES[k.profile], L = routeLen(k.route), stay = k.stay ?? [150, 180];
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     let battery = 86, lastTel = Date.now(), sentAt = Date.now(), sentLl = k.route[0], first = true;
     const tick = async (ll, motion, quiet) => {
       const now = Date.now(), since = (now - sentAt) / 1000;
       (this.lastAt ??= new Map()).set(k.num, { ll, quiet });
-      if (since >= cfg.intervalSecs || (since >= cfg.minIntervalSecs && H(sentLl[0], sentLl[1], ll[0], ll[1]) >= cfg.minDistance)) {
+      if (since >= cfg.intervalSecs || (since >= cfg.minIntervalSecs && haversine(sentLl[0], sentLl[1], ll[0], ll[1]) >= cfg.minDistance)) {
         sentAt = now; sentLl = ll;                       // the tracker doesn't know whether anyone heard it
         if (!quiet) this.emitIf(await this.pos(k.num, ll, now / 1000, motion));
       }
@@ -425,10 +425,10 @@ class DemoConn extends Conn {
         lastTel = now;
         if (!quiet) this.emitIf(await this.tel(k.num, battery, now / 1000));
       }
-      await wait(2000);
+      await sleep(2000);
     };
     (this.lastAt ??= new Map()).set(k.num, { ll: k.route[0], quiet: false });
-    await wait(k.delay * 1000);
+    await sleep(k.delay * 1000);
     while (!this.stopped) {
       const there = k.route[k.route.length - 1], back = [...k.route].reverse();
       for (const [route, from, secs] of [[k.route, k.route[0], first ? 20 : stay[0]], [back, there, stay[1]]]) {
@@ -455,4 +455,4 @@ class DemoConn extends Conn {
   stop() { this.stopped = true; (this.timers || []).forEach(clearInterval); this.setStatus("idle"); }
 }
 
-export { MqttConn, BleConn, SerialConn, HttpConn, DemoConn, DEMO };
+export { MqttConn, BleConn, SerialConn, HttpConn, DemoConn, };

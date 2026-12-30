@@ -1,3 +1,4 @@
+/* Times, distances, names and colours as they are shown. */
 import { i18n, t } from './i18n.svelte.js';
 import { everySecs } from './mesh/radio.js';
 import { SILENT_S, staleAfter } from './mesh/tracker.js';
@@ -42,6 +43,9 @@ export function ahead(time: number) {
 /** "Edith", "Edith and Teo", "Edith, Teo and Rex". */
 export const andList = (names: string[]) =>
 	names.length < 3 ? names.join(t(' and ')) : `${names.slice(0, -1).join(', ')}${t(' and ')}${names[names.length - 1]}`;
+
+/** The first two characters of a name, for the round markers. */
+export const initials = (name: string) => [...name].slice(0, 2).join('').toUpperCase();
 
 /** With one decimal, in the current language ("1.5" / "1,5"). */
 export const dec1 = (x: number) => x.toLocaleString(i18n.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });

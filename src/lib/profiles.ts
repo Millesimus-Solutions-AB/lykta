@@ -26,4 +26,4 @@ export const timeText = (secs: number) => (secs < 3600 ? t('{m} min', { m: Math.
 export const profileLabel = (id: string | null | undefined) =>
 	everySecs(id) ? t('a position every {time}', { time: timeText(everySecs(id)) }) : profileOf(id) ? t(profileOf(id)!.label) : null;
 
-export const profileOf = (id: string | null | undefined) => [...PROFILE_LIST, SEARCH_PROFILE].find((p) => p.id === id) ?? null;
+const profileOf = (id: string | null | undefined) => [...PROFILE_LIST, SEARCH_PROFILE].find((p) => p.id === id) ?? null;

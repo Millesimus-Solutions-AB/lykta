@@ -2,7 +2,10 @@
 	/* Switch the home gateway from standard Meshtastic to Lykta's version of it, which groups need. */
 	import { onDestroy, untrack } from 'svelte';
 	import { app } from '#lib/state.svelte.js';
-	import { t, tb } from '#lib/i18n.svelte.js';
+	import { radioError } from '#lib/browser.js';
+	import { sleep } from '#lib/mesh/util.js';
+	import BootButtonHelp from './BootButtonHelp.svelte';
+	import { t } from '#lib/i18n.svelte.js';
 	import * as M from '#lib/mesh/protocol.js';
 	import { SerialConn } from '#lib/mesh/connections.js';
 	import { holdUpdates } from '#lib/updates.svelte.js';
@@ -72,7 +75,7 @@
 			try { await conn?.stop(); } catch { /* already gone */ }
 			conn = null;
 			phase = 'idle';
-			if (e?.name !== 'NotFoundError') error = e?.message || String(e); // NotFoundError: the picker was closed
+			error = radioError(e);
 		}
 	}
 
@@ -108,7 +111,7 @@
 	/** The radio must come back with the new version. */
 	async function check() {
 		for (let i = 0; i < 4; i++) {
-			await new Promise((r) => setTimeout(r, 6000));
+			await sleep(6000);
 			const c: any = new SerialConn();
 			try {
 				await c.start(port);
@@ -164,13 +167,7 @@
 				<p class="text-sm">{t("Found {name}, a {model}. The firmware is built for this model, but we haven't tried it on one yet. If it doesn't work, the official flasher puts standard Meshtastic back.", { name: radio.name, model: radio.image.name })}</p>
 				<Button size="lg" onclick={install}>{t('Upgrade anyway')}</Button>
 			{:else if phase === 'boot'}
-				<p class="text-sm">{t('The radio needs a little help to start the installation. Nothing has been changed yet.')}</p>
-				<ol class="grid list-decimal gap-1.5 pl-5 text-sm">
-					<li>{t('Hold the BOOT button (on some radios marked PRG or USER).')}</li>
-					<li>{t('Press RESET once, then let go of BOOT. If there is no RESET button, unplug the cable and plug it in again while holding BOOT.')}</li>
-					<li>{t('Press Continue and pick the radio again. It may have a new name in the list.')}</li>
-				</ol>
-				<Button size="lg" onclick={installFromBoot}>{t('Continue')}</Button>
+				<BootButtonHelp onContinue={installFromBoot} />
 			{:else}
 				<ol class="grid list-decimal gap-1.5 pl-5 text-sm">
 					<li>{t('Connect the gateway to this computer with a USB cable.')}</li>

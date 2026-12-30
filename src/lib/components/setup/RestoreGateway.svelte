@@ -1,6 +1,7 @@
 <script lang="ts">
 	/* Lost every device and the setup link: read the family back from the home gateway over USB. */
 	import { app, DEFAULT_BROKER } from '#lib/state.svelte.js';
+	import { radioError } from '#lib/browser.js';
 	import { t } from '#lib/i18n.svelte.js';
 	import { SerialConn } from '#lib/mesh/connections.js';
 	import { readFamily, browserBroker } from '#lib/mesh/restore.js';
@@ -24,7 +25,7 @@
 				toast.success(t('Your family is back'), {
 					duration: 15000, description: t('Save the setup link now, so you never need the cable again. Trackers called Lykta and a code need their names again: the names were only in Lykta.') });
 		} catch (e: any) {
-			if (e?.name !== 'NotFoundError') error = t(e?.message || String(e)); // NotFoundError: closed the browser's list
+			error = t(radioError(e));
 		}
 		busy = false;
 	}
