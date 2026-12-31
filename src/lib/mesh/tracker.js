@@ -21,6 +21,11 @@ const MAX_REMOVED = 300; // the settings the devices share stay small
 /** How far away (m) a radio can be at most when it is heard this strongly (dBm) without a relay: free sight, a strong
  * transmitter and good antennas, so real distances are much shorter. */
 const farthest = (rssi) => 10 ** ((5 - rssi) / 20);
+/** How far (m) the GPS is assumed to be off before we have learned it for a tracker. Generous, so that nothing real is
+ * hidden: it covers a gateway placed by hand on the map too. */
+const GPS_OFF_M = 100;
+/** How many positions next to the gateway it takes to have learned it fully. With one every 10 min: a night. */
+const LEARN_FROM = 50;
 /** Heard this strongly (dBm) by the gateway in a place, a tracker is still in that place, or just outside the door. */
 const SAME_HOME_DBM = -50;
 /** GPS positions the signal says are impossible are believed after all once they have kept coming this long (s): then it is
@@ -854,14 +859,30 @@ class Tracker extends EventTarget {
     return gw && pkt.rssi >= SAME_HOME_DBM && !n.odd_since ? gw : null;
   }
 
-  /** The place of the family's own gateway, when it hears the tracker so well that it can't be where its GPS says. */
-  wrongGps(n, lat, lon, t, pkt) {
+  /** How far (m) from the gateway this tracker's GPS usually says it is, when the signal shows that it is next to it.
+   * Goes little by little from the generous first guess to what we have seen. */
+  usualGpsError(n) {
+    const seen = [...(n.gps_off ?? [])].sort((a, b) => a - b);
+    if (!seen.length) return GPS_OFF_M;
+    const usual = seen[Math.floor(0.9 * (seen.length - 1))]; // nine out of ten are closer than this
+    const learned = seen.length / LEARN_FROM;
+    return learned * usual + (1 - learned) * GPS_OFF_M;
+  }
+
+  /** The place of the family's own gateway, when it hears the tracker so well that it can't be where its GPS says.
+   * odd: where to remember since when they disagree. Other than the tracker itself for positions that come afterwards. */
+  wrongGps(n, lat, lon, t, pkt, odd = n) {
     const gw = this.heardBy(n, pkt);
     if (!gw) return null;
-    const limit = farthest(pkt.rssi) + 100 + (precisionM(gw.precision_bits) || 0) + (precisionM(n.precision_bits) || 0); // 100: a gateway placed by hand
-    if (haversine(gw.lat, gw.lon, lat, lon) <= limit) { n.odd_since = null; return null; }
-    n.odd_since ??= t;
-    return t - n.odd_since < ODD_S ? { lat: gw.lat, lon: gw.lon } : null;
+    const off = haversine(gw.lat, gw.lon, lat, lon);
+    const limit = farthest(pkt.rssi) + this.usualGpsError(n) + (precisionM(gw.precision_bits) || 0) + (precisionM(n.precision_bits) || 0);
+    if (off <= limit) odd.odd_since = null;
+    else {
+      odd.odd_since ??= t;
+      if (t - odd.odd_since < ODD_S) return { lat: gw.lat, lon: gw.lon };
+    }
+    if (odd === n && pkt.rssi >= SAME_HOME_DBM) n.gps_off = [...(n.gps_off ?? []), Math.round(off)].slice(-LEARN_FROM);
+    return null;
   }
 
   // ---- movement alarm: for things that should stay put (a parked bike). Remembers where it was when the alarm was

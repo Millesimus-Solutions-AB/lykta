@@ -148,7 +148,7 @@ export class CatchUp extends EventTarget {
 
   /** Decrypt and add them, oldest first. Returns how many positions were new. */
   async replay(packets) {
-    const tr = this.tracker, earlier = [];
+    const tr = this.tracker, earlier = [], odd = {};
     let n = 0;
     packets.sort((a, b) => a.at - b.at);
     for (const p of packets) {
@@ -158,7 +158,8 @@ export class CatchUp extends EventTarget {
       const t = pkt.type === "position" ? Math.round(pkt.data.time && Math.abs(pkt.data.time - pkt.t) < 600 ? pkt.data.time : pkt.t) : 0;
       if (pkt.type === "position" && before && t <= before) {
         // Older than the latest known (another device's history was faster): only the history needs it.
-        const d = pkt.data;
+        const near = tr.wrongGps(node, pkt.data.lat, pkt.data.lon, t, pkt, (odd[pkt.from] ??= {}));
+        const d = near ? { ...near, speed: 0 } : pkt.data;
         earlier.push({ node: pkt.from, t, lat: d.lat, lon: d.lon, alt: d.alt ?? null, speed: d.speed ?? null, heading: d.heading ?? null,
           sats: d.sats ?? null, snr: pkt.snr ?? null, rssi: pkt.rssi ?? null, hops: pkt.hops ?? null, battery: null });
         continue;
